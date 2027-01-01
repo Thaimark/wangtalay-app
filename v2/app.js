@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2.1';
+const VERSION='2.2';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -230,7 +230,7 @@ const A={
   async backup(){const from=day(new Date(Date.now()-90*864e5));let orders;try{orders=(await col('orders').where('day','>=',from).get({source:'server'})).docs.map(fromDoc)}catch{return toast('ต้องต่อเน็ตก่อนสำรองข้อมูล')}
     const state={v:1,dishes:S.dishes,addons:S.addons,tables:S.tables,cart:emptyCart(),out:TODAY_OUT(),seq:{day:'',n:0},backup:day()};
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'wangtalay',v:1,at:Date.now(),state,orders})],{type:'application/json'}));a.download=`วังทะเล-สำรอง-${day()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);toast('สร้างไฟล์สำรองแล้ว ดูในโฟลเดอร์ดาวน์โหลด')},
-  stKind({v}){St.k=v;St.at=day();goStats()}, stBy({v}){St.by=v;refresh()},
+  stKind({v}){St.k=v;St.at=day();goStats()}, stBy({v}){St.by=v;refresh()}, stRank({v}){St.rank=v;refresh()},
   stStep({n}){const [a,b]=range(St.k,St.at);St.at=n<0?plus(a,-1):plus(b,1);if(St.at>day())St.at=day();goStats()},
   stTip({v},e){$('#tip').textContent=v;main.querySelectorAll('.bars .sel').forEach(x=>x.classList.remove('sel'));e.classList.add('sel')},
   stCsv(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));a.download=`วังทะเล-ยอดขาย-${range(St.k,St.at).join('_')}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);toast('สร้างไฟล์แล้ว ดูในโฟลเดอร์ดาวน์โหลด')},

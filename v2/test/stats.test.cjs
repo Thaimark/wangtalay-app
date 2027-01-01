@@ -36,6 +36,14 @@ const v2=path.join(__dirname,'..'),PROJ='demo-wtl',PORT=8132,shots=process.env.S
       await p.click(`[data-a=stKind][data-v=${k}]`);for(let i=0;i<steps;i++)await p.click('[data-a=stStep][data-n="-1"]');await p.waitForFunction(()=>!St.busy);
       const r=await check();for(const g of r.got)assert.equal(g,r.sum,JSON.stringify(r));assert.equal(...r.bills);assert.equal(...r.voids);assert.equal(r.prev[0],r.prev[1],JSON.stringify(r));assert.equal(r.shown,r.sum.toLocaleString('th-TH')+' ฿');seen+=r.sum>0}
     assert(seen>=10);ok('ยอดทุกช่วง (วัน สัปดาห์ เดือน ไตรมาส ปี) ตรงกับผลรวมบิล ทั้งแยกหมวด ช่องทาง วิธีจ่าย และยอดเทียบ');
+    // อันดับตามความถี่ = จำนวนบิลที่มีเมนูนั้น (สั่งซ้ำในบิลเดียวนับครั้งเดียว)
+    await p.click('[data-a=stKind][data-v=month]');await p.waitForFunction(()=>!St.busy);await p.click('[data-a=stRank][data-v=c]');
+    const rk=await p.evaluate(()=>{const [a,b]=range(St.k,St.at),m={};for(const o of ALL.filter(o=>o.status==='paid'&&o.day>=a&&o.day<=b)){const met=new Set();for(const l of o.lines)if(!l.void){const x=m[l.dish]??={c:0,a:0};x.a+=each(l)*l.qty;if(!met.has(l.dish)){met.add(l.dish);x.c++}}}
+      return {want:Object.entries(m).sort((x,y)=>y[1].c-x[1].c||y[1].a-x[1].a).slice(0,10).map(([,x])=>x.c+' บิล'),got:[...document.querySelectorAll('.rank b')].map(e=>e.textContent)}});assert.deepEqual(rk.got,rk.want);if(shots)await p.screenshot({path:shots+'/st-rank.png',fullPage:true});
+    await p.click('[data-a=stRank][data-v=a]');assert.match(await p.locator('.rank b').first().innerText(),/฿/);ok('อันดับขายดีทั้งตามยอดเงินและความถี่');
+    // สรุปรูปแบบเก่า (ก่อนมีความถี่) ต้องถูกคำนวณใหม่เอง
+    await p.evaluate(async()=>{await col('meta').doc('stats').set({upto:plus(day(),-1)});await col('daily').doc('2026-09-01').set({...blank('2026-09-01'),sum:1});rolled=from0='';D.clear();await need('2026-08-01')});
+    assert.equal(await p.evaluate(()=>one('2026-09-01').sum),await p.evaluate(()=>ALL.filter(o=>o.status==='paid'&&o.day==='2026-09-01').reduce((n,o)=>n+o.got,0)));ok('คำนวณสรุปเก่าใหม่เอง');
     // เปิดครั้งถัดไปไม่อ่านบิลทั้งหมดใหม่
     const reads=await p.evaluate(async()=>{const q=firebase.firestore.Query.prototype,g=q.get;let n=0;q.get=async function(...a){const s=await g.apply(this,a);n+=s.size;return s};rolled=from0='';D.clear();await need(before('year',day())[0]);q.get=g;return [n,ALL.length]});
     assert(reads[0]<460,'อ่านมากไป '+reads);ok(`ดูทั้งปีอ่าน ${reads[0]} เอกสาร แทน ${reads[1]} บิล`);

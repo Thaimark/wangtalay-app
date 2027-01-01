@@ -1,5 +1,6 @@
 'use strict';
 /* หน้ายอดขาย: สรุปรายวันเก็บที่ daily/{day} เพื่อไม่ต้องอ่านทุกบิลใหม่ วันนี้คำนวณสดจากบิลที่มีอยู่ */
+const SUMV=2; // เพิ่มเลขนี้เมื่อรูปแบบสรุปรายวันเปลี่ยน แอปจะคำนวณย้อนหลังใหม่ทั้งหมดเอง
 const FRESH='ทะเลสด', DIFF='ต่างจากบิล', PAY={cash:'เงินสด',transfer:'โอน',none:'ไม่ระบุ'};
 const KINDS=[['day','วัน'],['week','สัปดาห์'],['month','เดือน'],['quarter','ไตรมาส'],['year','ปี']];
 const AGO={day:'วันเดียวกันสัปดาห์ก่อน',week:'สัปดาห์ก่อน',month:'เดือนก่อน',quarter:'ไตรมาสก่อน',year:'ปีก่อน'};
@@ -17,7 +18,8 @@ function summarize(d,orders){
     if(o.status==='void'){if(!o.why?.startsWith('รวมกับบิล'))r.voids++;continue}
     if(o.status!=='paid')continue;
     const got=due(o);r.sum+=got;r.bills++;up(r.hours,new Date(o.at).getHours(),got);up(r.pay,PAY[o.pay]?o.pay:'none',got);
-    for(const l of o.lines){if(l.void)continue;const a=each(l)*l.qty,dish=S.dishes.find(x=>x.id===l.dish),c=l.cat||dish?.cat||'ไม่ระบุหมวด',it=r.items[l.dish]??={n:dish?.name||l.name,q:0,kg:0,a:0};
+    const met=new Set();
+    for(const l of o.lines){if(l.void)continue;const a=each(l)*l.qty,dish=S.dishes.find(x=>x.id===l.dish),c=l.cat||dish?.cat||'ไม่ระบุหมวด',it=r.items[l.dish]??={n:dish?.name||l.name,c:0,q:0,kg:0,a:0};if(!met.has(l.dish)){met.add(l.dish);it.c++}
       up(r.cats,c,a);up(r.ch,c===FRESH?FRESH:o.table==='กลับบ้าน'?'กลับบ้าน':'ทานที่ร้าน',a);it.a+=a;if(l.kg)it.kg=Math.round((it.kg+l.kg*l.qty)*1000)/1000;else it.q+=l.qty}
     // บิลที่ถูกแก้หลังรับเงิน: ให้ผลรวมทุกหมวดเท่ากับเงินที่รับจริงเสมอ
     const x=got-total(o.lines);if(x){up(r.cats,DIFF,x);up(r.ch,DIFF,x)}
@@ -25,19 +27,19 @@ function summarize(d,orders){
   return r;
 }
 function addUp(rs){const t=blank('');for(const r of rs){t.sum+=r.sum;t.bills+=r.bills;t.voids+=r.voids;for(const k of['hours','cats','ch','pay'])for(const [a,n]of Object.entries(r[k]))up(t[k],a,n);
-  for(const [id,i]of Object.entries(r.items)){const x=t.items[id]??={n:i.n,q:0,kg:0,a:0};x.n=i.n;x.q+=i.q;x.kg=Math.round((x.kg+i.kg)*1000)/1000;x.a+=i.a}}return t}
+  for(const [id,i]of Object.entries(r.items)){const x=t.items[id]??={n:i.n,c:0,q:0,kg:0,a:0};x.n=i.n;x.c+=i.c;x.q+=i.q;x.kg=Math.round((x.kg+i.kg)*1000)/1000;x.a+=i.a}}return t}
 
-let D=new Map(), from0='', rolled='', St={k:'day',at:day(),by:'cats',err:''};
+let D=new Map(), from0='', rolled='', St={k:'day',at:day(),by:'cats',rank:'a',err:''};
 // ปิดยอดวันที่ผ่านมา ต้องอ่านจากเซิร์ฟเวอร์เท่านั้น สำเนาในเครื่องอาจไม่ครบแล้วทำให้ยอดผิด
 // shortcut: คำนวณย้อนหลังซ้ำแค่ 7 วัน เครื่องที่ค้างส่งตอนไม่มีเน็ตนานกว่านั้นจะไม่ถูกนับ ถ้าเกิดขึ้นให้ลบเอกสาร meta/stats เพื่อคำนวณใหม่ทั้งหมด
 async function rollUp(){
   const today=day();if(rolled===today)return;
-  const ref=col('meta').doc('stats'),upto=(await ref.get({source:'server'})).data()?.upto||'';
+  const ref=col('meta').doc('stats'),meta=(await ref.get({source:'server'})).data(),upto=meta?.v===SUMV?meta.upto:'';
   let qy=col('orders').where('day','<',today);if(upto)qy=qy.where('day','>=',plus(upto<today?upto:today,-7));
   const by={};(await qy.get({source:'server'})).docs.map(fromDoc).forEach(o=>(by[o.day]??=[]).push(o));
   const rs=Object.entries(by).map(([d,os])=>summarize(d,os));
   for(let i=0;i<rs.length;i+=400){const b=fs.batch();rs.slice(i,i+400).forEach(r=>b.set(col('daily').doc(r.day),r));await b.commit()}
-  await ref.set({upto:plus(today,-1)});rs.forEach(r=>D.set(r.day,r));rolled=today;
+  await ref.set({upto:plus(today,-1),v:SUMV});rs.forEach(r=>D.set(r.day,r));rolled=today;
 }
 async function need(a){
   St.err='';
@@ -60,7 +62,7 @@ const nice=n=>{if(n<=0)return 100;const p=10**Math.floor(Math.log10(n));return [
 const amount=i=>[i.q&&i.q.toLocaleString('th-TH')+' รายการ',i.kg&&i.kg.toLocaleString('th-TH')+' กก.'].filter(Boolean).join(' + ');
 const desc_=(o)=>Object.entries(o).filter(([,v])=>v).sort((a,b)=>b[1]-a[1]);
 function vStats(){
-  const {k,at,by}=St,[a,b]=range(k,at),rs=daysOf(a,b).map(one),t=addUp(rs),prev=compare(k,at),pc=prev?Math.round((t.sum-prev)/prev*100):null,bs=bins(k,at,t),top=nice(Math.max(0,...bs.map(x=>x.v))),parts=desc_(t[by]),items=Object.values(t.items).sort((x,y)=>y.a-x.a).slice(0,10),big=Math.max(1,...parts.map(p=>Math.abs(p[1]))),skip=Math.ceil(bs.length/(innerWidth<600?7:12));
+  const {k,at,by}=St,[a,b]=range(k,at),rs=daysOf(a,b).map(one),t=addUp(rs),prev=compare(k,at),pc=prev?Math.round((t.sum-prev)/prev*100):null,bs=bins(k,at,t),top=nice(Math.max(0,...bs.map(x=>x.v))),parts=desc_(t[by]),items=Object.values(t.items).sort((x,y)=>y[St.rank]-x[St.rank]||y.a-x.a).slice(0,10),big=Math.max(1,...parts.map(p=>Math.abs(p[1]))),skip=Math.ceil(bs.length/(innerWidth<600?7:12));
   main.innerHTML=`<div class="sales"><div class="row"><div class="pills" role="group" aria-label="ช่วงเวลา">${KINDS.map(([x,n])=>`<button data-a="stKind" data-v="${x}" class="${x===k?'on':''}" aria-pressed="${x===k}">${n}</button>`).join('')}</div>
   <div class="when"><button data-a="stStep" data-n="-1" aria-label="ก่อนหน้า">‹</button><b>${label(k,at)}</b><button data-a="stStep" data-n="1" aria-label="ถัดไป"${b>=day()?' disabled':''}>›</button></div></div>
   ${St.busy?'<p class="dim" role="status">กำลังโหลดยอดย้อนหลัง…</p>':St.err?`<p class="note" role="alert">${St.err}</p>`:''}
@@ -73,10 +75,10 @@ function vStats(){
   <div class="bars">${bs.map(x=>`<button data-a="stTip" data-v="${h(x.l)}: ${baht(x.v)}" aria-label="${h(x.l)}: ${baht(x.v)}"><i style="height:${x.v/top*100}%"></i></button>`).join('')}</div><div class="xs">${bs.map((x,i)=>`<span>${i%skip?'':h(x.s)}</span>`).join('')}</div></div></section>
   <div class="two"><section><div class="row"><h2 class="grow">แยกประเภท</h2><div class="pills">${[['cats','หมวดเมนู'],['ch','ช่องทาง']].map(([x,n])=>`<button data-a="stBy" data-v="${x}" class="${x===by?'on':''}" aria-pressed="${x===by}">${n}</button>`).join('')}</div></div>
   ${parts.map(([n,v])=>`<div class="hb"><div class="row"><span class="grow">${h(n)}</span><span class="num">${baht(v)} <span class="dim">${v/t.sum<.01?'&lt;1':Math.round(v/t.sum*100)}%</span></span></div><i style="width:${Math.abs(v)/big*100}%"></i></div>`).join('')}</section>
-  <section><h2>ขายดี 10 อันดับ</h2><p class="dim" style="margin:-6px 0 6px">เรียงตามยอดเงิน</p><ol class="rank">${items.map(i=>`<li><span>${h(i.n)}</span><span class="dim num">${amount(i)}</span><b class="num">${baht(i.a)}</b></li>`).join('')}</ol></section></div>
+  <section><div class="row"><h2 class="grow">ขายดี 10 อันดับ</h2><div class="pills">${[['a','ยอดเงิน'],['c','ความถี่']].map(([x,n])=>`<button data-a="stRank" data-v="${x}" class="${x===St.rank?'on':''}" aria-pressed="${x===St.rank}">${n}</button>`).join('')}</div></div><p class="dim" style="margin:6px 0 0">${St.rank==='a'?'เรียงตามยอดเงิน':'เรียงตามจำนวนบิลที่สั่งเมนูนั้น'}</p><ol class="rank">${items.map(i=>`<li><span>${h(i.n)}<small class="dim">${St.rank==='a'?`สั่ง ${i.c.toLocaleString('th-TH')} บิล`:baht(i.a)} · ${amount(i)}</small></span><b class="num">${St.rank==='a'?baht(i.a):i.c.toLocaleString('th-TH')+' บิล'}</b></li>`).join('')}</ol></section></div>
   <button data-a="stCsv">ดาวน์โหลดเปิดใน Excel (.csv)</button>`}</div>`;
 }
 async function goStats(){const k=before(St.k,St.at)[0];if(rolled===day()&&from0&&from0<=k)return refresh();St.busy=true;refresh();await need(k);St.busy=false;if(view==='stats')refresh()}
 const cell=s=>{s=String(s);if(/^[=+\-@\t]/.test(s)&&isNaN(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}; // กันชื่อเมนูถูก Excel ตีความเป็นสูตร
 function csv(){const [a,b]=range(St.k,St.at),rs=daysOf(a,b<day()?b:day()).map(one),t=addUp(rs),cs=Object.keys(t.cats),hs=Object.keys(t.ch),f=r=>[r.sum,r.bills,r.voids,...Object.keys(PAY).map(p=>r.pay[p]||0),...hs.map(c=>r.ch[c]||0),...cs.map(c=>r.cats[c]||0)];
-  return '\ufeff'+[['วันที่','ยอดขาย','จำนวนบิล','บิลยกเลิก',...Object.values(PAY),...hs.map(c=>'ช่องทาง: '+c),...cs.map(c=>'หมวด: '+c)],...rs.map(r=>[r.day,...f(r)]),['รวม',...f(t)],[],['เมนู','จำนวน','น้ำหนัก (กก.)','ยอดเงิน'],...Object.values(t.items).sort((x,y)=>y.a-x.a).map(i=>[i.n,i.q,i.kg,i.a])].map(r=>r.map(cell).join(',')).join('\r\n')}
+  return '\ufeff'+[['วันที่','ยอดขาย','จำนวนบิล','บิลยกเลิก',...Object.values(PAY),...hs.map(c=>'ช่องทาง: '+c),...cs.map(c=>'หมวด: '+c)],...rs.map(r=>[r.day,...f(r)]),['รวม',...f(t)],[],['เมนู','จำนวนบิลที่สั่ง','จำนวน','น้ำหนัก (กก.)','ยอดเงิน'],...Object.values(t.items).sort((x,y)=>y.a-x.a).map(i=>[i.n,i.c,i.q,i.kg,i.a])].map(r=>r.map(cell).join(',')).join('\r\n')}
