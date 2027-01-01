@@ -1,4 +1,5 @@
 'use strict';
+const VERSION='1.1';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -111,7 +112,7 @@ function vManage(){
   <section><div class="row"><h2 class="grow">Add-on</h2><button data-a="editAdd">เพิ่ม add-on</button></div>${S.addons.map(a=>`<button class="line" data-a="editAdd" data-v="${h(a.id)}"><span class="grow"><b>${h(a.name)}</b><div class="dim">ใช้กับ: ${h(a.cats.join(', ')||'ยังไม่ได้เลือกหมวด')}</div></span><span class="num">+${baht(a.price)}</span></button>`).join('')}</section>
   <section><h2>ตั้งค่า</h2><div class="cards"><label class="field"><span>จำนวนโต๊ะ</span><input inputmode="numeric" data-c="tables" value="${S.tables}"></label>
   <div class="field"><span>PIN เจ้าของร้าน</span><div class="row"><button data-a="setPin">${S.pin?'เปลี่ยนหรือเอา PIN ออก':'ตั้ง PIN'}</button></div><p class="dim">ใช้เปิดหน้าจัดการเมนู กันพนักงานแก้ราคาโดยไม่ตั้งใจ</p></div>
-  <div class="field"><span>สำรองข้อมูล</span>${inSandbox?'<p class="dim">ใช้ได้ในแอปที่ติดตั้งจริง หน้านี้เป็นหน้าทดลอง</p>':`<div class="row"><button data-a="backup">สำรองเป็นไฟล์</button><button data-a="restore">กู้คืนจากไฟล์</button></div><p class="dim">${S.backup?'สำรองล่าสุด '+h(S.backup):'ยังไม่เคยสำรอง'}</p><input id="file" type="file" accept=".json,application/json" hidden>`}</div></div></section>`;
+  <div class="field"><span>สำรองข้อมูล</span>${inSandbox?'<p class="dim">ใช้ได้ในแอปที่ติดตั้งจริง หน้านี้เป็นหน้าทดลอง</p>':`<div class="row"><button data-a="backup">สำรองเป็นไฟล์</button><button data-a="restore">กู้คืนจากไฟล์</button></div><p class="dim">${S.backup?'สำรองล่าสุด '+h(S.backup):'ยังไม่เคยสำรอง'}</p><input id="file" type="file" accept=".json,application/json" hidden>`}</div></div><p class="dim">เวอร์ชัน ${VERSION}</p></section>`;
 }
 
 /* ---------- กล่องโต้ตอบ ---------- */
@@ -225,7 +226,7 @@ const A={
   async setPin(){const p=await ask('ตั้ง PIN เจ้าของร้าน','บันทึก',{text:'ใช้ตัวเลข 4-8 หลัก เว้นว่างเพื่อเอา PIN ออก ถ้าลืม PIN ต้องล้างข้อมูลแอปแล้วกู้คืนจากไฟล์สำรอง',input:'PIN ใหม่',type:'password'});if(p===null)return;if(p&&!/^\d{4,8}$/.test(p))return toast('PIN ต้องเป็นตัวเลข 4-8 หลัก');S.pin=p;await save();render();toast(p?'ตั้ง PIN แล้ว':'เอา PIN ออกแล้ว')},
   async backup(){const orders=db?await wait(db.transaction('orders').objectStore('orders').getAll()):O,{pin,...state}=S;
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'wangtalay',v:1,at:Date.now(),state,orders})],{type:'application/json'}));a.download=`วังทะเล-สำรอง-${day()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);S.backup=day();await save();render();toast('สร้างไฟล์สำรองแล้ว ดูในโฟลเดอร์ดาวน์โหลด')},
-  restore(){$('#file').click()},
+  restore(){$('#file').click()}, update(){location.reload()},
 };
 function change(){const e=$('#cash'),n=Number(digits(e.value)),t=+e.dataset.t;$('#change').textContent=!e.value?'':!Number.isFinite(n)?'ใส่ตัวเลขเท่านั้น':n<t?`ขาดอีก ${baht(t-n)}`:`เงินทอน ${baht(n-t)}`}
 // ไฟล์สำรองมาจากภายนอก ตรวจชนิดข้อมูลก่อนเขียนทับ
@@ -264,5 +265,8 @@ setInterval(()=>{if(view==='kitchen'&&!dlg.open)render()},3e4);
   try{db=await openDb();await load()}catch(e){console.error(e);db=null;$('#warn').textContent='เครื่องนี้เก็บข้อมูลไม่ได้ (อาจเปิดแบบไม่ระบุตัวตน) ปิดแอปแล้วออเดอร์จะหาย';$('#warn').hidden=false}
   if(inSandbox&&db){$('#warn').textContent='หน้าทดลอง ลองกดได้เต็มที่ แต่อย่าใช้ขายจริง เพราะข้อมูลอาจหายและสำรองไม่ได้';$('#warn').hidden=false}
   render(); navigator.storage?.persist?.().catch(()=>{});
-  if(!inSandbox)navigator.serviceWorker?.register('sw.js').catch(console.error);
+  const sw=!inSandbox&&navigator.serviceWorker;if(!sw)return;
+  const had=sw.controller; // ติดตั้งครั้งแรกไม่ต้องแจ้ง
+  sw.addEventListener('controllerchange',()=>{if(!had)return;$('#warn').innerHTML='<div class="row"><span class="grow">มีเวอร์ชันใหม่ ออเดอร์และเมนูที่บันทึกแล้วไม่หาย</span><button class="sun" data-a="update">อัปเดต</button></div>';$('#warn').hidden=false});
+  try{const r=await sw.register('sw.js');document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}catch(e){console.error(e)}
 })();
