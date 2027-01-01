@@ -6,8 +6,10 @@ const day=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>St
 const time=t=>new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 // ราคา: '' = ยังไม่มีราคา (null), undefined = กรอกผิด
-const readPrice=s=>{s=String(s).trim();if(!s)return null;const n=Number(s);return Number.isInteger(n)&&n>0&&n<100000?n:undefined};
-const readKg=s=>{const n=Number(s);return n>0&&n<=100&&/^\d*\.?\d{1,3}$/.test(String(s).trim())?n:undefined};
+// รับเลขไทย, 1,150, "60 บาท" และตัดอักขระที่มองไม่เห็นซึ่งติดมากับคีย์บอร์ดหรือการวาง
+const digits=s=>{s=String(s).normalize('NFKC').replace(/[\p{Cf}\p{Cc}]/gu,'').replace(/[๐-๙]/g,c=>c.charCodeAt(0)-0xE50).trim().replace(/\s*(฿|บาท|\.-)$/,'');return /^\d{1,3}(,\d{3})+$/.test(s)?s.replace(/,/g,''):s};
+const readPrice=s=>{s=digits(s);if(!s)return null;const n=Number(s);return Number.isInteger(n)&&n>0&&n<100000?n:undefined};
+const readKg=s=>{s=digits(s);const n=Number(s);return n>0&&n<=100&&/^\d*\.?\d{1,3}$/.test(s)?n:undefined};
 const each=l=>l.price+l.adds.reduce((s,a)=>s+a.price*a.n,0);
 const total=ls=>ls.reduce((s,l)=>s+(l.void?0:each(l)*l.qty),0);
 const inSandbox=!!self.claude||self!==self.top; // หน้าทดลองบน claude.ai ดาวน์โหลดไฟล์ไม่ได้
@@ -162,6 +164,8 @@ function drawEdit(){
   <div class="foot">${E.isNew?'':'<button type="button" class="bad" data-a="delDish">ลบเมนู</button>'}<button type="button" data-a="closeDlg">ปิด</button><button type="button" class="go grow" data-a="saveDish">บันทึก</button></div></form>`;
   if(!dlg.open)dlg.showModal();
 }
+// ชี้ช่องที่ผิดให้เห็น แทนการบอกรวมๆ
+const badField=(e,msg)=>{e.classList.add('nil');e.scrollIntoView({block:'center'});e.focus();e.select();toast(msg)};
 const setPrice=(v,p)=>{if(v.price!==p){v.hist=[...v.hist,{at:Date.now(),from:v.price,to:p}].slice(-20);v.price=p}};
 const order=id=>O.find(o=>o.id===id);
 const form=(title,body,foot)=>{dlg.innerHTML=`<form method="dialog"><div class="body"><h2>${title}</h2>${body}</div><div class="foot"><button type="button" data-a="closeDlg">ปิด</button>${foot}</div></form>`;if(!dlg.open)dlg.showModal()};
@@ -205,7 +209,9 @@ const A={
   editDish({v}){E=v?structuredClone(dishOf(v)):{isNew:1,id:uid(),name:'',en:'',cat:S.dishes[0]?.cat||'ข้าว',kg:false,vs:[{id:uid(),label:'',price:null,ing:'',hist:[]}],swap:[]};drawEdit()},
   addV(){syncE();E.vs.push({id:uid(),label:'',price:null,ing:'',hist:[]});drawEdit()}, delV({v}){syncE();E.vs.splice(v,1);drawEdit()},
   async saveDish(){syncE();const ps=E.vs.map(v=>readPrice(v.raw));
-    if(!E.name||!E.cat)return toast('ใส่ชื่อเมนูและหมวดก่อน');if(ps.includes(undefined))return toast('ราคาต้องเป็นจำนวนเต็มมากกว่า 0 หรือเว้นว่าง');if(E.vs.length>1&&E.vs.some(v=>!v.label))return toast('ใส่ชื่อให้ครบทุกตัวเลือก');
+    const f=dlg.querySelector('form'),cell=(i,n)=>f.querySelectorAll('.vrow')[i].querySelectorAll('input')[n],i1=ps.indexOf(undefined),i2=E.vs.length>1?E.vs.findIndex(v=>!v.label):-1;
+    if(!E.name)return badField(f.ename,'ใส่ชื่อเมนูก่อน');if(!E.cat)return badField(f.ecat,'ใส่หมวดก่อน');if(i2>=0)return badField(cell(i2,0),`ใส่ชื่อตัวเลือกแถวที่ ${i2+1}`);
+    if(i1>=0)return badField(cell(i1,1),`ราคา "${E.vs[i1].label||'แถวที่ '+(i1+1)}" ใช้ไม่ได้: "${E.vs[i1].raw}" ใส่เป็นตัวเลขล้วน เช่น 60`);
     E.vs.forEach((v,i)=>{delete v.raw;setPrice(v,ps[i])});E.swap=E.swap.filter(g=>!E.vs.some(v=>v.ing===g));
     const i=S.dishes.findIndex(d=>d.id===E.id);delete E.isNew;if(i<0)S.dishes.push(E);else S.dishes[i]=E;dlg.close();if(await save())toast('บันทึก '+E.name+' แล้ว');render()},
   async delDish(){if(await ask(`ลบเมนู ${E.name}?`,'ลบเมนู',{text:'บิลเก่าที่เคยสั่งเมนูนี้ไม่เปลี่ยน',bad:1})===null)return;S.dishes=S.dishes.filter(d=>d.id!==E.id);S.cart.lines=S.cart.lines.filter(l=>l.dish!==E.id);dlg.close();await save();render()},
@@ -221,7 +227,7 @@ const A={
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'wangtalay',v:1,at:Date.now(),state,orders})],{type:'application/json'}));a.download=`วังทะเล-สำรอง-${day()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);S.backup=day();await save();render();toast('สร้างไฟล์สำรองแล้ว ดูในโฟลเดอร์ดาวน์โหลด')},
   restore(){$('#file').click()},
 };
-function change(){const e=$('#cash'),n=Number(e.value),t=+e.dataset.t;$('#change').textContent=!e.value?'':!Number.isFinite(n)?'ใส่ตัวเลขเท่านั้น':n<t?`ขาดอีก ${baht(t-n)}`:`เงินทอน ${baht(n-t)}`}
+function change(){const e=$('#cash'),n=Number(digits(e.value)),t=+e.dataset.t;$('#change').textContent=!e.value?'':!Number.isFinite(n)?'ใส่ตัวเลขเท่านั้น':n<t?`ขาดอีก ${baht(t-n)}`:`เงินทอน ${baht(n-t)}`}
 // ไฟล์สำรองมาจากภายนอก ตรวจชนิดข้อมูลก่อนเขียนทับ
 function validBackup(b){
   const str=(...x)=>x.every(v=>typeof v==='string'),num=(...x)=>x.every(Number.isFinite),arr=Array.isArray,s=b?.state;
@@ -239,8 +245,9 @@ async function restoreFile(f){
     bc?.postMessage(1);await load();render();toast('กู้คืนข้อมูลแล้ว')}catch(e){console.error(e);toast('กู้คืนไม่สำเร็จ ข้อมูลเดิมไม่เปลี่ยน')}
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset)});
-document.addEventListener('submit',e=>{if(e.target.closest('#dlg')){e.preventDefault();e.target.querySelector('.go')?.click()}});
-document.addEventListener('input',e=>{const t=e.target;
+document.addEventListener('submit',e=>{if(e.target.closest('#dlg'))e.preventDefault()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('#dlg input:not([type=checkbox])')){e.preventDefault();dlg.querySelector('.go')?.click()}});
+document.addEventListener('input',e=>{const t=e.target;if(t.closest('#dlg'))t.classList.remove('nil');
   if(t.id==='q'){q=t.value;grid()}else if(t.id==='pnote')P.note=t.value;else if(t.id==='pprice'){P.price=t.value;putLabel()}else if(t.id==='pkg'){P.kg=t.value;putLabel()}else if(t.id==='cash')change();
   else if(t.id==='allergy'||t.id==='onote'){S.cart[t.id==='onote'?'note':'allergy']=t.value;save()}});
 document.addEventListener('change',async e=>{const t=e.target,c=t.dataset.c;
@@ -248,7 +255,7 @@ document.addEventListener('change',async e=>{const t=e.target,c=t.dataset.c;
   else if(t.id==='billday'){billDay=t.value||day();past=await byDay(billDay);render()}
   else if(t.id==='file'&&t.files[0]){const f=t.files[0];t.value='';restoreFile(f)}
   else if(c==='price'){const d=dishOf(t.dataset.d),v=d.vs.find(v=>v.id===t.dataset.v),p=readPrice(t.value);if(p===undefined){t.value=v.price??'';return toast('ราคาต้องเป็นจำนวนเต็มมากกว่า 0 ราคาเดิมไม่เปลี่ยน')}
-    setPrice(v,p);t.classList.toggle('nil',p===null);if(await save())toast(`${d.name} ${v.label} ${p===null?'ไม่มีราคา':baht(p)}`)}
+    setPrice(v,p);t.value=p??'';t.classList.toggle('nil',p===null);if(await save())toast(`${d.name} ${v.label} ${p===null?'ไม่มีราคา':baht(p)}`)}
   else if(c==='tables'){const n=readPrice(t.value);if(!n||n>200){t.value=S.tables;return toast('จำนวนโต๊ะต้องเป็น 1-200')}S.tables=n;if(await save())toast('บันทึกจำนวนโต๊ะแล้ว')}});
 bc&&(bc.onmessage=async()=>{await load();if(!dlg.open&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))render()});
 setInterval(()=>{if(view==='kitchen'&&!dlg.open)render()},3e4);

@@ -54,7 +54,14 @@ const root=path.join(__dirname,'..'),shots=process.env.SHOTS;
     await p.locator('input[data-v=M007]').fill('11');await p.locator('input[data-v=M007]').blur();await p.waitForFunction(()=>S.dishes[1].vs[1].price===11);
     await p.setInputFiles('#file',f);await tap('#ask button[value=ok]');await p.waitForFunction(()=>S.dishes[1].vs[1].price===99&&O.length===1);
     // เพิ่มเมนู
-    await tap('[data-a=editDish]',{hasText:'เพิ่มเมนู'});await p.click('[data-a=saveDish]');await has('#toast',/ใส่ชื่อเมนู/);await shot('9-toast');await p.fill('[name=ename]','น้ำเปล่า');await p.fill('[name=ecat]','เครื่องดื่ม');await p.locator('.vrow input').nth(1).fill('10');await shot('9-edit');await p.click('[data-a=saveDish]');await p.waitForFunction(()=>S.dishes.at(-1).name==='น้ำเปล่า');
+    await tap('[data-a=editDish]',{hasText:'เพิ่มเมนู'});await p.click('[data-a=saveDish]');await has('#toast',/ใส่ชื่อเมนู/);
+    assert.deepEqual(await p.evaluate(()=>['55',' 60 ','๑๕๐','150\u200b','\u200e60','1,150','60 บาท','60.-','150 ฿','','60 70','1,5','150.5','0','-5','abc'].map(readPrice)),[55,60,150,150,60,1150,60,60,150,null,undefined,undefined,undefined,undefined,undefined,undefined]);
+   await shot('9-toast');await p.fill('[name=ename]','น้ำเปล่า');await p.fill('[name=ecat]','เครื่องดื่ม');await p.locator('.vrow input').nth(1).fill('10');await shot('9-edit');await p.click('[data-a=saveDish]');await p.waitForFunction(()=>S.dishes.at(-1).name==='น้ำเปล่า');
+    // หลายตัวเลือก: บอกช่องที่ผิด แล้วกด Enter บันทึกได้
+    await tap('[data-a=editDish]',{hasText:'เพิ่มเมนู'});await p.fill('[name=ename]','มาม่าผัดฉ่า');await p.fill('[name=ecat]','ผัด');
+    for(const [i,[a,b]] of [['หมู','55'],['ทะเล','60'],['ปู','60-70']].entries()){if(i)await p.click('[data-a=addV]');const r=p.locator('.vrow').nth(i).locator('input');await r.nth(0).fill(a);await r.nth(1).fill(b)}
+    await p.click('[data-a=saveDish]');await has('#toast',/ราคา "ปู" ใช้ไม่ได้/);assert(await p.evaluate(()=>document.activeElement===document.querySelectorAll('.vrow')[2].querySelectorAll('input')[1]));await shot('9-badprice');
+    await p.keyboard.type('150');await p.keyboard.press('Enter');await p.waitForFunction(()=>S.dishes.at(-1).name==='มาม่าผัดฉ่า');assert.deepEqual(await p.evaluate(()=>S.dishes.at(-1).vs.map(v=>v.price)),[55,60,150]);
     // PIN
     await p.click('[data-a=setPin]');await p.fill('#askin','1234');await tap('#ask button[value=ok]');await p.waitForFunction(()=>S.pin==='1234');
     await nav('สั่ง');await nav('จัดการ');await p.fill('#askin','9999');await tap('#ask button[value=ok]');await p.waitForTimeout(100);assert.equal(await p.evaluate(()=>view),'order');
