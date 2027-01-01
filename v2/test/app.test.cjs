@@ -53,8 +53,8 @@ const step=s=>console.log('✓',s);
     step('ครัวกดสถานะพร้อมกับอีกเครื่องสั่งเพิ่ม ไม่ทับกัน');
     // ยอดเปลี่ยนระหว่างคิดเงิน
     await nav(pc,'บิล');await pc.click('[data-a=pay]');await add(ph,'ตำไทยปู');await send(ph,'โต๊ะ 3');await until(pc,()=>O.find(o=>o.table==='โต๊ะ 3').lines.length===3);
-    await pc.click('[data-a=paid]');await until(pc,()=>/ยอดเปลี่ยน/.test(document.querySelector('#toast').textContent)&&document.querySelector('#cash')?.dataset.t==='115');assert.equal(await pc.evaluate(()=>O.find(o=>o.table==='โต๊ะ 3').status),'open');
-    await pc.click('[data-a=paid]');await until(ph,()=>O.find(o=>o.table==='โต๊ะ 3').status==='paid');await shot(pc,'bills');step('กันรับเงินผิดเมื่อยอดเปลี่ยนจากเครื่องอื่น');
+    await pc.click('[data-a=paid][data-v=transfer]');await until(pc,()=>/ยอดเปลี่ยน/.test(document.querySelector('#toast').textContent)&&document.querySelector('#cash')?.dataset.t==='115');assert.equal(await pc.evaluate(()=>O.find(o=>o.table==='โต๊ะ 3').status),'open');
+    await pc.click('[data-a=paid][data-v=transfer]');await until(ph,()=>O.find(o=>o.table==='โต๊ะ 3').status==='paid'&&O.find(o=>o.table==='โต๊ะ 3').pay==='transfer');await shot(pc,'bills');step('กันรับเงินผิดเมื่อยอดเปลี่ยนจากเครื่องอื่น');
     // เน็ตหลุด: มือถือเปิดโต๊ะ 5 ขณะที่คอมก็เปิดโต๊ะ 5
     await ph.evaluate(()=>navigator.serviceWorker.ready);await until(ph,()=>navigator.serviceWorker.controller?.scriptURL.includes('/v2/'));await ph.context().setOffline(true);await until(ph,()=>!online);await ph.waitForSelector('#warn:not([hidden])');
     await add(ph,'ข้าวคะน้า','หมู');await send(ph,'โต๊ะ 5');await shot(ph,'offline');
@@ -75,7 +75,7 @@ const step=s=>console.log('✓',s);
     // PIN และเพิ่มเมนูใช้ร่วมกัน
     await pc.click('[data-a=setPin]');await pc.fill('#askin','1234');await pc.locator('#ask button[value=ok]').click();await until(ph,()=>S.pin==='1234');
     await pc.locator('[data-a=editDish]',{hasText:'เพิ่มเมนู'}).click();await pc.fill('[name=ename]','น้ำเปล่า');await pc.fill('[name=ecat]','เครื่องดื่ม');await pc.locator('.vrow input').nth(1).fill('10');await pc.keyboard.press('Enter');await until(ph,()=>S.dishes.at(-1).name==='น้ำเปล่า');step('PIN และเมนูใหม่ใช้ร่วมกันทุกเครื่อง');
-    for(const v of['order','kitchen','bills','manage'])assert(await ph.evaluate(v=>{view=v;render();return main.scrollWidth<=main.clientWidth&&document.documentElement.scrollWidth<=innerWidth},v),'ล้นจอ '+v);
+    for(const v of['order','kitchen','bills','stats','manage'])assert(await ph.evaluate(v=>{view=v;render();return main.scrollWidth<=main.clientWidth&&document.documentElement.scrollWidth<=innerWidth},v),'ล้นจอ '+v);
     // 1.1 ต้องไม่ถูกแตะ
     await pc.goto(URL_+'/');await pc.waitForSelector('.dish');assert.deepEqual(await pc.evaluate(async()=>[VERSION,S.dishes.length,S.dishes[0].vs[0].price,O.length,(await caches.keys()).some(k=>k.startsWith('wangtalay-'))]),['1.1',52,48,1,true]);step('เวอร์ชัน 1.1 และข้อมูลเดิมไม่เปลี่ยน');
     assert.deepEqual(errs,[]);console.log('ผ่านทั้งหมด');

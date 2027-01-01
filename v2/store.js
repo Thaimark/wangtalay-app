@@ -63,6 +63,8 @@ async function importData({state,orders}){
     state[k].forEach(({id,...x},i)=>ops.push(b=>b.set(col(k).doc(id),{...x,ord:i})))}
   orders.forEach(({id,...o})=>ops.push(b=>b.set(col('orders').doc(id),{...o,lines:toMap(o.lines)})));
   for(let i=0;i<ops.length;i+=400){const b=fs.batch();ops.slice(i,i+400).forEach(f=>f(b));await b.commit()}
+  await col('meta').doc('stats').delete(); // บิลที่นำเข้าอาจเป็นวันเก่า ให้คำนวณสรุปใหม่ทั้งหมด
+  rolled=from0='';D.clear();
   // เขียนตัวนี้ท้ายสุด เครื่องอื่นจึงเริ่มใช้ได้เมื่อข้อมูลครบแล้วเท่านั้น
   await col('meta').doc('settings').set({tables:state.tables,pin:state.pin||S.pin||''});
 }
