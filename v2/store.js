@@ -42,7 +42,7 @@ function subscribe(ready){
     col('meta').doc('settings').onSnapshot(d=>{if(d.exists){const c=d.data().cleared||0;if(got.set&&c!==cleared)forget();cleared=c;Object.assign(S,{tables:d.data().tables,pin:d.data().pin||''});got.set=1;ok();changed()}else if(!d.metadata.fromCache){got.done=0;ready(false)}},fail),
     col('meta').doc('stock').onSnapshot(d=>{S.out=d.data()||{day:'',ings:[],dishes:[]};changed()},fail),
     col('orders').where('status','==','open').onSnapshot({includeMetadataChanges:true},s=>{
-      online=!s.metadata.fromCache;pendingWrites=s.metadata.hasPendingWrites;
+      const back=!online;online=!s.metadata.fromCache;if(back&&online&&live&&view==='stats'&&St.err)goStats();pendingWrites=s.metadata.hasPendingWrites;
       bar('net',got.done&&!online?'ไม่ได้เชื่อมต่อเน็ต ออเดอร์เก็บในเครื่องนี้ก่อน ครัวและเครื่องอื่นจะยังไม่เห็น':'');
       parts.open=s.docs.map(fromDoc);got.open=1;mergeOrders();ok();changed()},fail)];
   subscribeDay();
@@ -59,7 +59,9 @@ async function claimDevice(){
 }
 // เมื่อมีเครื่องใดล้างหรือกู้คืนข้อมูล ทุกเครื่องต้องทิ้งสรุปยอดที่จำไว้
 let cleared=0;
-const forget=()=>{rolled=from0='';D.clear();B.clear();backLoaded=false};
+let gen=0;
+const wipe=()=>{rolled=from0='';D.clear();B.clear();backLoaded=false};
+const forget=()=>{gen++;wipe();if(live&&view==='stats')goStats()};
 const salesDocs=async()=>{const [orders,daily,back]=await Promise.all(['orders','daily','back'].map(n=>col(n).get({source:'server'})));return {orders:orders.docs,daily:daily.docs,back:back.docs}};
 // ลบเฉพาะรายการที่อ่านและสำรองไว้แล้ว บิลที่เข้ามาระหว่างยืนยันจึงไม่หายโดยไม่มีสำรอง
 async function clearSales({orders,daily,back}){

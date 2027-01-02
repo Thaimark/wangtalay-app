@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2.8';
+const VERSION='2.9';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -86,14 +86,17 @@ function cart(){
   $('#bar').innerHTML=`<span>ออเดอร์ใหม่ ${n} รายการ</span><span class="num">${baht(total(c.lines))}</span>`; $('#bar').hidden=!n;if($('#nhint'))nameHint();
 }
 const ST=['รอทำ','กำลังทำ','เสร็จ'];
+// ชุดที่เพิ่งเสร็จ undo[b] จำสถานะก่อนกดครั้งสุดท้าย จึงดึงกลับได้ตรงเดิมแม้แถบย้อนกลับหายไปแล้ว
+const justDone=()=>O.filter(o=>o.status!=='void').flatMap(o=>Object.entries(o.undo||{}).map(([b,u])=>({o,b:+b,u,ls:o.lines.filter(l=>l.b===+b&&!l.void)}))).filter(c=>c.ls.length&&c.ls.every(l=>l.st===2)&&c.ls.some(l=>l.id in c.u.st)).sort((a,b)=>b.u.at-a.u.at).slice(0,10);
 function vKitchen(){
-  const w=waiting();
+  const w=waiting(), dn=justDone();
   main.innerHTML=w.length?`<div class="cards">${w.map(({o,b,ls})=>{const m=Math.floor((Date.now()-b)/6e4);
     return `<article class="card${m>=20?' late':''}"><div class="row"><h3 class="grow">${head(o)}</h3><span class="num${m>=20?' red':''}">${time(b)} · ${m} นาที</span></div>
     ${o.allergy?`<div class="allergy">แพ้: ${h(o.allergy)}</div>`:''}${o.notes[b]?`<div class="note">${h(o.notes[b])}</div>`:''}
     ${ls.map(l=>`<div class="line"><span class="q">${l.qty}×</span><span class="grow">${desc(l)}</span><button class="st st${l.st}" data-a="next" data-o="${h(o.id)}" data-l="${h(l.id)}">${ST[l.st]}</button></div>`).join('')}
     <button class="full go" style="margin-top:10px" data-a="allDone" data-o="${h(o.id)}" data-b="${b}">เสร็จทั้งหมด</button></article>`}).join('')}</div>`
   :'<div class="empty"><h2>ไม่มีรายการรอทำ</h2><p>ออเดอร์ที่ส่งแล้วจะมาแสดงที่นี่ เรียงจากเก่าสุด</p></div>';
+  if(dn.length)main.insertAdjacentHTML('beforeend',`<section class="done"><h2>เพิ่งเสร็จ</h2><p class="dim">กดผิดให้กด "เอากลับมาทำ" สถานะจะกลับไปเหมือนก่อนกดเสร็จ</p>${dn.map(({o,b,u,ls})=>`<div class="line"><span class="grow"><b>${head(o)}</b><div>${ls.map(l=>`${l.qty}× ${h(l.name)}`).join(', ')}</div><div class="dim">เสร็จ ${time(u.at)}${o.status==='paid'?' · คิดเงินแล้ว':''}</div></span><button data-a="recall" data-o="${h(o.id)}" data-b="${b}">เอากลับมาทำ</button></div>`).join('')}</section>`);
 }
 function vBills(){
   const open=O.filter(o=>o.status==='open'), list=(billDay===day()?O.filter(o=>o.day===billDay):past).filter(o=>o.status!=='open').reverse(), paid=list.filter(o=>o.status==='paid');
@@ -216,13 +219,14 @@ const A={
     if(o){const f=Object.fromEntries(ls.map(l=>['lines.'+l.id,l]));if(note)f['notes.'+b]=note;if(al&&!o.allergy.includes(al))f.allergy=[o.allergy,al].filter(Boolean).join(', ');patchOrder(o.id,f);n=no(o)}
     else{if(L.seq.day!==day())L.seq={day:day(),n:0};const x={...(nm?{name:nm}:{}),dev:L.dev,no:++L.seq.n,day:day(),at:b,table:c.table,status:'open',allergy:al,notes:note?{[b]:note}:{},lines:toMap(ls)};write(w=>w.set(col('orders').doc(uid()),x));n=no(x)}
     const t=c.table,away=t===AWAY&&(o||{table:t,name:nm}).name;L.cart=emptyCart();keep();A.cartClose();render();toast((t===AWAY?`ส่งแล้ว แจ้งลูกค้าว่าเลข ${n}${away?' · '+away:''}`:`ส่งออเดอร์ ${t} แล้ว (${n})`)+`${online?'':' รอส่งเมื่อเน็ตกลับมา'}`)},
-  next({o,l}){const x=order(o),n=x?.lines.find(y=>y.id===l);if(!n)return toast(MOVED);const was=n.st,set=s=>patchOrder(o,{['lines.'+l+'.st']:s});set((was+1)%3);if(was===1)toast(n.name+' เสร็จแล้ว',()=>set(was))},
-  allDone({o,b}){const x=order(o),ls=x?.lines.filter(l=>l.b===+b&&!l.void)||[];if(!ls.length)return toast(MOVED);const set=f=>patchOrder(o,Object.fromEntries(ls.map(l=>['lines.'+l.id+'.st',f(l)])));set(()=>2);toast((x.table===AWAY?who(x):x.table)+' เสร็จทั้งหมด',()=>set(l=>l.st))},
+  next({o,l}){const x=order(o),n=x?.lines.find(y=>y.id===l);if(!n)return toast(MOVED);const was=n.st,set=s=>patchOrder(o,{['lines.'+l+'.st']:s,...(s===2?{['undo.'+n.b]:{at:Date.now(),st:{[l]:was}}}:{})});set((was+1)%3);if(was===1)toast(n.name+' เสร็จแล้ว',()=>set(was))},
+  allDone({o,b}){const x=order(o),ls=x?.lines.filter(l=>l.b===+b&&!l.void)||[];if(!ls.length)return toast(MOVED);const left=ls.filter(l=>l.st<2);if(!left.length)return refresh();patchOrder(o,{...Object.fromEntries(left.map(l=>['lines.'+l.id+'.st',2])),['undo.'+b]:{at:Date.now(),st:Object.fromEntries(left.map(l=>[l.id,l.st]))}});toast((x.table===AWAY?who(x):x.table)+' เสร็จทั้งหมด',()=>A.recall({o,b}))},
+  recall({o,b}){const x=order(o),u=x?.undo?.[b],ls=x?.lines.filter(l=>l.b===+b&&!l.void&&u&&l.id in u.st)||[];if(x?.status==='void'||!ls.length)return toast(MOVED);patchOrder(o,{...Object.fromEntries(ls.map(l=>['lines.'+l.id+'.st',u.st[l.id]])),['undo.'+b]:DEL()});toast('เอา '+(x.table===AWAY?who(x):x.table)+' กลับมาทำแล้ว')},
   more({o}){const x=live_(o);if(!x)return;if(L.cart.date){if(L.cart.lines.length)return toast('กำลังคีย์บิลย้อนหลังอยู่ บันทึกหรือเลิกคีย์ก่อน');L.cart=emptyCart()}L.cart.table=x.table;L.cart.bill=x.id;keep();view='order';unlocked=false;render()},
   async voidLine({o,l}){const x=live_(o),n=x?.lines.find(y=>y.id===l);if(!n||await ask(`ยกเลิก ${n.name}?`,'ยกเลิกรายการ',{text:`${who(x)} · จำนวน ${n.qty} · ${baht(each(n)*n.qty)}`,bad:1})===null||!live_(o))return;patchOrder(o,{['lines.'+l+'.void']:true})},
   async voidBill({o}){const x=live_(o);if(!x)return;const why=await ask(`ยกเลิกบิล ${who(x)}?`,'ยกเลิกบิล',{text:'บิลจะยังอยู่ในรายการของวันนี้ แต่ไม่นับยอด',input:'เหตุผล (ไม่บังคับ)',bad:1});if(why===null||!live_(o))return;patchOrder(o,{status:'void',why})},
   merge({o}){const x=live_(o),t=x&&opens(x.table)[0];if(!t||t===x)return;
-    const f=Object.fromEntries(x.lines.map(l=>['lines.'+l.id,l]));Object.entries(x.notes).forEach(([b,n])=>f['notes.'+b]=t.notes[b]?t.notes[b]+', '+n:n);if(x.allergy)f.allergy=[t.allergy,x.allergy].filter(Boolean).join(', ');
+    const f=Object.fromEntries(x.lines.map(l=>['lines.'+l.id,l]));Object.entries(x.notes).forEach(([b,n])=>f['notes.'+b]=t.notes[b]?t.notes[b]+', '+n:n);Object.entries(x.undo||{}).forEach(([b,u])=>f['undo.'+b]=u);if(x.allergy)f.allergy=[t.allergy,x.allergy].filter(Boolean).join(', ');
     write(b=>{b.update(col('orders').doc(t.id),f);b.update(col('orders').doc(o),{status:'void',why:`รวมกับบิล #${t.dev||''}${t.no}`})});toast('รวมบิล '+x.table+' แล้ว')},
   pay({o}){const x=live_(o);if(!x)return;const t=total(x.lines);form(`คิดเงิน ${h(who(x))}`,`<div class="total" style="margin-top:12px"><span>ยอดรวม</span><span class="big num">${baht(t)}</span></div><label class="field"><span>รับเงินสด (ไม่ใส่ก็ได้ถ้าโอน)</span><input id="cash" inputmode="numeric" data-t="${t}"></label><div class="pills">${[100,500,1000].filter(n=>n>=t).map(n=>`<button type="button" data-a="cash" data-v="${n}">${n}</button>`).join('')}</div><p class="big num" id="change" style="font-size:24px"></p>`,`<button type="button" class="go grow" data-a="paid" data-v="cash" data-o="${h(x.id)}">เงินสด</button><button type="button" class="sun grow" data-a="paid" data-v="transfer" data-o="${h(x.id)}">โอน / พร้อมเพย์</button>`)},
   cash({v}){$('#cash').value=v;change()},

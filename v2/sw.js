@@ -1,5 +1,5 @@
 // ใช้ไฟล์จากแคชเสมอ ทุกครั้งที่แก้ไฟล์แอปต้องเปลี่ยน HASH (ค่าที่ถูกดูได้จาก node v2/test/app.test.cjs)
-const HASH='bcd6da36', F=['./','index.html','style.css','config.js','seed.js','store.js','stats.js','back.js','insight.js','app.js','firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js','manifest.webmanifest','icon-192.png','icon-512.png','itim-thai.woff2','itim-latin.woff2'];
+const HASH='78390aca', F=['./','index.html','style.css','config.js','seed.js','store.js','stats.js','back.js','insight.js','app.js','firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js','manifest.webmanifest','icon-192.png','icon-512.png','itim-thai.woff2','itim-latin.woff2'];
 const TRIAL=self.registration.scope.endsWith('/v2/'), P=TRIAL?'wtl2-trial-':'wtl2-live-', C=P+HASH;
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 // ตัวทดลองต้องไม่ลบแคชของเวอร์ชัน 1.1 ที่ยังใช้ขายอยู่

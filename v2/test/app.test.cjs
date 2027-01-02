@@ -51,6 +51,12 @@ const step=s=>console.log('✓',s);
     await Promise.all([pc.click('[data-a=send]'),tb.locator('[data-a=next]').first().click()]);
     for(const p of[pc,ph,tb])await until(p,()=>{const o=O.find(o=>o.table==='โต๊ะ 3');return o?.lines.length===2&&o.lines[0].st===1});
     step('ครัวกดสถานะพร้อมกับอีกเครื่องสั่งเพิ่ม ไม่ทับกัน');
+    // ครัวเผลอกดเสร็จทั้งหมด: แถบย้อนกลับหายแล้วก็ยังดึงกลับได้ สถานะเดิมทุกจาน และเห็นเหมือนกันทุกเครื่อง
+    await nav(pc,'สั่ง');for(const x of['ข้าวผัด','ข้าวคะน้า','สุกี้'])await add(pc,x,'หมู');await send(pc,'โต๊ะ 9');const t9=p=>p.evaluate(()=>O.find(o=>o.table==='โต๊ะ 9')?.lines.map(l=>l.st).join()),st9=(p,s)=>until(p,s=>O.find(o=>o.table==='โต๊ะ 9')?.lines.map(l=>l.st).join()===s,s);
+    await st9(tb,'0,0,0');const card=tb.locator('.card',{hasText:'โต๊ะ 9'});await card.locator('.st').nth(0).click();await st9(tb,'1,0,0');await tb.waitForTimeout(400);await card.locator('.st').nth(0).click();await st9(tb,'2,0,0');await tb.waitForTimeout(400);await card.locator('.st').nth(1).click();await st9(tb,'2,1,0');await tb.waitForTimeout(400);
+    await card.locator('[data-a=allDone]').click();await st9(pc,'2,2,2');await until(tb,()=>!/โต๊ะ 9/.test(document.querySelector('.cards')?.innerText||''));await tb.evaluate(()=>document.querySelector('#toast').hidePopover());await tb.reload();await tb.waitForSelector('.done');await shot(tb,'undo');
+    await tb.locator('.done .line',{hasText:'โต๊ะ 9'}).locator('[data-a=recall]').click();await st9(pc,'2,1,0');await until(tb,()=>/โต๊ะ 9/.test(document.querySelector('.cards').innerText)&&!/โต๊ะ 9/.test(document.querySelector('.done')?.innerText||''));
+    await pc.evaluate(()=>col('orders').doc(O.find(o=>o.table==='โต๊ะ 9').id).delete());await until(tb,()=>!O.some(o=>o.table==='โต๊ะ 9'));await tb.click('header h1');step('ครัวกดเสร็จผิด ดึงกลับมาได้สถานะเดิม');
     // ยอดเปลี่ยนระหว่างคิดเงิน
     await nav(pc,'บิล');await pc.click('[data-a=pay]');await add(ph,'ตำไทยปู');await send(ph,'โต๊ะ 3');await until(pc,()=>O.find(o=>o.table==='โต๊ะ 3').lines.length===3);
     await pc.click('[data-a=paid][data-v=transfer]');await until(pc,()=>/ยอดเปลี่ยน/.test(document.querySelector('#toast').textContent)&&document.querySelector('#cash')?.dataset.t==='115');assert.equal(await pc.evaluate(()=>O.find(o=>o.table==='โต๊ะ 3').status),'open');
@@ -65,13 +71,13 @@ const step=s=>console.log('✓',s);
     await nav(pc,'บิล');await shot(pc,'merge');await pc.click('[data-a=merge]');await until(ph,()=>opens('โต๊ะ 5').length===1&&total(opens('โต๊ะ 5')[0].lines)===115);
     step('เน็ตกลับมาแล้วส่งเอง เลขบิลไม่ซ้ำ และรวมบิลได้');
     // กลับบ้าน 2 คนพร้อมกัน: สั่งเพิ่มต้องเข้าบิลที่เลือกเท่านั้น
-    const away=()=>pc.evaluate(()=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').map(o=>o.lines.length)), sent=()=>until(pc,()=>L.cart.lines.length===0);
+    const sent=()=>until(pc,()=>L.cart.lines.length===0);
     for(const x of['สุกี้','ข้าวคะน้า']){await nav(pc,'สั่ง');await add(pc,x,'หมู');await pc.selectOption('#table','กลับบ้าน');await pc.fill('#cname','คุณนก');assert.equal(/มีชื่อนี้อยู่แล้ว/.test(await pc.locator('#nhint').innerText()),x!=='สุกี้');if(x!=='สุกี้'){await shot(pc,'name');await pc.fill('#cname','เสื้อแดง <b>')}await pc.click('[data-a=send]');await sent()}
-    await until(pc,()=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').length===2);assert.deepEqual(await away(),[1,1]);
+    await until(pc,()=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').length===2);await until(pc,w=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').map(o=>o.lines.length).join()===w,String([1,1]));
     const ids=await pc.evaluate(()=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').map(o=>o.id));
     assert.match(await pc.locator('#toast').innerText(),/แจ้งลูกค้าว่าเลข #\w+ · เสื้อแดง <b>/);await until(tb,()=>/กลับบ้าน #\w+ · คุณนก/.test(document.querySelector('#main').innerText)&&/· เสื้อแดง <b>/.test(document.querySelector('#main').innerText));await shot(tb,'away-kitchen');
-    await nav(pc,'บิล');await shot(pc,'away-bills');await pc.click(`[data-a=more][data-o="${ids[1]}"]`);assert.equal(await pc.locator('#cname').count(),0);assert.match(await pc.locator('#table option:checked').innerText(),/เสื้อแดง <b> \(สั่งเพิ่ม\)/);await add(pc,'ตำไทยปู');if(shots)await shot(pc,'away');assert.match(await pc.locator('[data-a=send]').innerText(),/สั่งเพิ่มในบิลกลับบ้าน #/);await pc.click('[data-a=send]');await sent();await until(tb,i=>O.find(o=>o.id===i)?.lines.length===2,ids[1]);assert.deepEqual(await away(),[1,2]);
-    await add(pc,'ตำไทยปู');await pc.selectOption('#table','#'+ids[0]);await pc.click('[data-a=send]');await sent();assert.deepEqual(await away(),[2,2]);
+    await nav(pc,'บิล');await shot(pc,'away-bills');await pc.click(`[data-a=more][data-o="${ids[1]}"]`);assert.equal(await pc.locator('#cname').count(),0);assert.match(await pc.locator('#table option:checked').innerText(),/เสื้อแดง <b> \(สั่งเพิ่ม\)/);await add(pc,'ตำไทยปู');if(shots)await shot(pc,'away');assert.match(await pc.locator('[data-a=send]').innerText(),/สั่งเพิ่มในบิลกลับบ้าน #/);await pc.click('[data-a=send]');await sent();await until(tb,i=>O.find(o=>o.id===i)?.lines.length===2,ids[1]);await until(pc,w=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').map(o=>o.lines.length).join()===w,String([1,2]));
+    await add(pc,'ตำไทยปู');await pc.selectOption('#table','#'+ids[0]);await pc.click('[data-a=send]');await sent();await until(pc,w=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').map(o=>o.lines.length).join()===w,String([2,2]));
     // อีกเครื่องปิดบิลไปก่อน: ต้องเตือน ไม่เปิดบิลใหม่เงียบๆ
     await nav(pc,'บิล');await pc.click(`[data-a=more][data-o="${ids[0]}"]`);await add(pc,'ตำไทยปู');await ph.evaluate(ids=>ids.forEach(i=>patchOrder(i,{status:'void',why:''})),ids);await until(pc,()=>!O.some(o=>o.table==='กลับบ้าน'&&o.status==='open'));await pc.click('[data-a=send]');await until(pc,()=>/บิลเดิมปิดไปแล้ว/.test(document.querySelector('#toast').textContent)&&L.cart.lines.length===1);
     await pc.evaluate(async ids=>{L.cart=emptyCart();keep();render();await Promise.all(ids.map(i=>col('orders').doc(i).delete()))},ids);await until(ph,()=>!O.some(o=>o.table==='กลับบ้าน'));step('สั่งเพิ่มบิลกลับบ้านเข้าถูกบิล และเตือนเมื่อบิลถูกปิดไปก่อน');
@@ -86,9 +92,9 @@ const step=s=>console.log('✓',s);
     // ล้างบิล: ต้องพิมพ์ยืนยัน มีไฟล์สำรอง ล้างทุกเครื่อง เมนูอยู่ และกู้คืนได้
     await nav(ph,'ยอดขาย');await until(ph,()=>rolled===day()&&!St.busy);
     for(const word of['ไม่','ล้าง']){const [b]=await Promise.all([pc.waitForEvent('download'),pc.click('[data-a=clearSales]')]);await b.saveAs(f);await pc.fill('#askin',word);await pc.locator('#ask button[value=ok]').click();if(word==='ไม่'){await until(pc,()=>/ยังไม่ได้ลบ/.test(document.querySelector('#toast').textContent));assert.equal(await ph.evaluate(()=>O.length),4)}}
-    for(const p of[pc,ph,tb])await until(p,()=>O.length===0&&S.dishes.length===51&&S.tables===12);await until(ph,()=>rolled==='');
+    for(const p of[pc,ph,tb])await until(p,()=>O.length===0&&S.dishes.length===51&&S.tables===12);await until(ph,()=>!St.busy&&rolled===day()&&pool(day(),day()).sum===0&&D.size===0);
     assert.equal(await pc.evaluate(async()=>{const x=await salesDocs();return x.orders.length+x.daily.length+x.back.length}),0);assert.equal(JSON.parse(fs.readFileSync(f)).orders.length,4);
-    await pc.setInputFiles('#file',f);await pc.locator('#ask button[value=ok]').click();await until(ph,()=>O.length===4);step('ล้างบิลทุกเครื่องโดยเมนูไม่หาย และกู้คืนจากไฟล์สำรองได้');
+    await pc.setInputFiles('#file',f);await pc.locator('#ask button[value=ok]').click();await until(ph,()=>O.length===4&&!St.busy&&rolled===day()&&pool(day(),day()).sum===163);step('ล้างบิลทุกเครื่องโดยเมนูไม่หาย และกู้คืนจากไฟล์สำรองได้');
     // PIN และเพิ่มเมนูใช้ร่วมกัน
     await pc.click('[data-a=setPin]');await pc.fill('#askin','1234');await pc.locator('#ask button[value=ok]').click();await until(ph,()=>S.pin==='1234');
     await pc.locator('[data-a=editDish]',{hasText:'เพิ่มเมนู'}).click();await pc.fill('[name=ename]','น้ำเปล่า');await pc.fill('[name=ecat]','เครื่องดื่ม');await pc.locator('.vrow input').nth(1).fill('10');await pc.keyboard.press('Enter');await until(ph,()=>S.dishes.at(-1).name==='น้ำเปล่า');step('PIN และเมนูใหม่ใช้ร่วมกันทุกเครื่อง');

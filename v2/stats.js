@@ -96,7 +96,10 @@ function vStats(){
   <div class="row">${t.sum||t.bills?'<button data-a="stCsv">ดาวน์โหลดเปิดใน Excel (.csv)</button>':''}<button data-a="back">ข้อมูลย้อนหลัง</button></div></div>`;
 }
 // โหลดอย่างน้อย 13 เดือน เพราะแนวโน้มและวันที่ขายล่าสุดต้องใช้
-async function goStats(){const k=[before(St.k,St.at)[0],plus(range('month',day())[0],-400)].sort()[0];if(rolled===day()&&backLoaded&&from0&&from0<=k)return refresh();St.busy=true;refresh();await need(k);St.busy=false;if(view==='stats')refresh()}
+const wantFrom=()=>[before(St.k,St.at)[0],plus(range('month',day())[0],-400)].sort()[0], loaded=()=>rolled===day()&&backLoaded&&from0&&from0<=wantFrom();
+// โหลดทีละรอบ ถ้าระหว่างโหลดมีเครื่องอื่นล้าง/กู้คืนข้อมูล หรือเปลี่ยนช่วงเวลา ให้ทิ้งแล้วโหลดใหม่
+async function goStats(){if(St.busy)return refresh();if(loaded()){St.err='';return refresh()}
+  St.busy=true;refresh();let g;do{g=gen;await need(wantFrom());if(g!==gen)wipe()}while(g!==gen||!St.err&&!loaded());St.busy=false;if(view==='stats')refresh()}
 const cell=s=>{s=String(s);if(/^[=+\-@\t]/.test(s)&&isNaN(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}; // กันชื่อเมนูถูก Excel ตีความเป็นสูตร
 function csv(){const [a,b]=range(St.k,St.at),ms=monthsIn(a,b),rs=[...daysOf(a,b<day()?b:day()).map(one),...ms.map(k=>({...backSum(k),day:k+' (ทั้งเดือน)'}))],t=addUp(rs),cs=Object.keys(t.cats),hs=Object.keys(t.ch),gs=Object.keys(t.ings),f=r=>[r.sum,r.bills,r.voids,...Object.keys(PAY).map(p=>r.pay[p]||0),...hs.map(c=>r.ch[c]||0),...cs.map(c=>r.cats[c]||0),...gs.map(c=>r.ings?.[c]||0)];
   return '\ufeff'+[['วันที่','ยอดขาย','จำนวนบิล','บิลยกเลิก',...Object.values(PAY),...hs.map(c=>'ช่องทาง: '+c),...cs.map(c=>'หมวด: '+c),...gs.map(c=>'เนื้อสัตว์: '+c)],...rs.map(r=>[r.day,...f(r)]),['รวม',...f(t)],[],['เมนู','จำนวนบิลที่สั่ง','จำนวน','น้ำหนัก (กก.)','ยอดเงิน'],...Object.values(t.items).sort((x,y)=>y.a-x.a).map(i=>[i.n,i.c,i.q,i.kg,i.a])].map(r=>r.map(cell).join(',')).join('\r\n')}
