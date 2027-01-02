@@ -47,7 +47,7 @@ async function rollUp(){
 }
 async function need(a){
   St.err='';
-  try{await loadBack();await rollUp();if(!from0||a<from0){const q=col('daily').where('day','>=',a);(await(from0?q.where('day','<',from0):q).get({source:'server'})).docs.forEach(d=>D.set(d.id,d.data()));from0=a}}
+  try{await loadBack();await rollUp();if(!from0||a<from0){for(const [n,m]of[['daily',D],['close',C]]){const q=col(n).where('day','>=',a);(await(from0?q.where('day','<',from0):q).get({source:'server'})).docs.forEach(d=>m.set(d.id,d.data()))}from0=a}}
   catch(e){console.warn(e);St.err='ต้องต่อเน็ตจึงจะเห็นยอดย้อนหลังครบ ตอนนี้แสดงเท่าที่โหลดไว้'}
 }
 const real=d=>d===day()?summarize(d,O.filter(o=>o.day===d)):D.get(d)||blank(d);
@@ -91,7 +91,7 @@ function vStats(){
   <div class="row"><div class="pills" role="group" aria-label="ช่วงเวลา">${KINDS.map(([x,n])=>`<button data-a="stKind" data-v="${x}" class="${x===k?'on':''}" aria-pressed="${x===k}">${n}</button>`).join('')}</div>
   <div class="when"><button data-a="stStep" data-n="-1" aria-label="ก่อนหน้า">‹</button><b>${label(k,at)}</b><button data-a="stStep" data-n="1" aria-label="ถัดไป"${b>=day()?' disabled':''}>›</button></div></div>
   ${St.busy?'<p class="dim" role="status">กำลังโหลดยอดย้อนหลัง…</p>':St.err?`<p class="note" role="alert">${St.err}</p>`:''}
-  ${tab==='sum'?vKpi(t,a,b):''}
+  ${tab==='sum'?vKpi(t,a,b)+(St.busy||St.err?'':vClose(a,b)):''}
   ${t.partial?'<p class="note">ข้อมูลย้อนหลังในช่วงนี้บางส่วนยังไม่ครบ</p>':''}${far.length?`<p class="note">มียอดรายเดือนของ ${far.map(pName).join(', ')} ดูได้เมื่อเลือกเดือน ไตรมาส หรือปี</p>`:''}
   ${!t.sum&&!t.bills&&tab!=='cut'?'<div class="empty" style="padding:6vh 0"><h2>ยังไม่มียอดขายในช่วงนี้</h2><p>กด ‹ เพื่อดูช่วงก่อนหน้า หรือนำเข้ายอดเก่าที่ปุ่ม "ข้อมูลย้อนหลัง"</p></div>':
   tab==='sum'?chart('ยอดขาย'+(k==='day'?'รายชั่วโมง':k==='week'||k==='month'?'รายวัน':'รายเดือน'),bs,off?`ยอดจาก Excel ${baht(off)} ไม่มี${k==='day'?'เวลา':'วันที่'} จึงไม่อยู่ในกราฟ`:'')+vParts(t):tab==='menu'?`<div class="two">${vRank(t)}<div>${vTrend()}${vPairs(t)}</div></div>`:tab==='time'?vTimes(t,a,b):vReview(t,a,b)}

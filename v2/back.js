@@ -2,7 +2,7 @@
 /* ข้อมูลย้อนหลัง: back/{YYYY-MM หรือ YYYY-MM-DD} หนึ่งช่วงเวลาต่อหนึ่งเอกสาร นำเข้าช่วงเดิมซ้ำจะแทนที่ ไม่บวกซ้ำ */
 const MON=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 let B=new Map(), backLoaded=false;
-async function loadBack(){if(backLoaded)return;B=new Map((await col('back').get({source:'server'})).docs.map(d=>[d.id,d.data()]));backLoaded=true}
+async function loadBack(){if(backLoaded)return;await loadClose();B=new Map((await col('back').get({source:'server'})).docs.map(d=>[d.id,d.data()]));backLoaded=true}
 const pName=k=>{const [y,m,d]=k.split('-').map(Number);return (d?d+' ':'')+MON[m-1]+' '+(y+543)};
 const monthEnd=k=>range('month',k+'-01')[1];
 // แปลงเป็นรูปแบบเดียวกับสรุปรายวัน ไม่มีจำนวนบิลและเวลา

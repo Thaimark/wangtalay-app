@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2.10';
+const VERSION='2.11';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -118,7 +118,7 @@ function vManage(){
   <section><div class="row"><h2 class="grow">Add-on</h2><button data-a="editAdd">เพิ่ม add-on</button></div>${S.addons.map(a=>`<button class="line" data-a="editAdd" data-v="${h(a.id)}"><span class="grow"><b>${h(a.name)}</b><div class="dim">ใช้กับ: ${h(a.cats.join(', ')||'ยังไม่ได้เลือกหมวด')}</div></span><span class="num">+${baht(a.price)}</span></button>`).join('')}</section>
   <section><h2>ตั้งค่า</h2><div class="cards"><label class="field"><span>จำนวนโต๊ะ</span><input inputmode="numeric" data-c="tables" value="${S.tables}"></label>
   <div class="field"><span>PIN เจ้าของร้าน</span><div class="row"><button data-a="setPin">${S.pin?'เปลี่ยนหรือเอา PIN ออก':'ตั้ง PIN'}</button></div><p class="dim">ใช้เปิดหน้าจัดการเมนู กันพนักงานแก้ราคาโดยไม่ตั้งใจ</p></div>
-  <div class="field"><span>สำรองข้อมูล</span><div class="row"><button data-a="backup">สำรองเป็นไฟล์</button><button data-a="restore">กู้คืนจากไฟล์</button></div><p class="dim">เมนูทั้งหมดและบิล 90 วันล่าสุด ไม่รวมยอดจาก Excel (เก็บไฟล์ Excel ไว้เอง)</p><div class="row" style="margin-top:8px"><button class="bad" data-a="clearSales">ล้างบิลและประวัติการขาย</button></div><p class="dim">สำรองไฟล์ให้ก่อน แล้วถามยืนยันอีกครั้ง เมนูและราคาไม่หาย</p><input id="file" type="file" accept=".json,application/json" hidden></div>
+  <div class="field"><span>สำรองข้อมูล</span><div class="row"><button data-a="backup">สำรองเป็นไฟล์</button><button data-a="restore">กู้คืนจากไฟล์</button></div><p class="dim">เมนูทั้งหมดและบิล 90 วันล่าสุด ไม่รวมยอดจาก Excel (เก็บไฟล์ Excel ไว้เอง) และรายการปิดสิ้นวัน</p><div class="row" style="margin-top:8px"><button class="bad" data-a="clearSales">ล้างบิลและประวัติการขาย</button></div><p class="dim">สำรองไฟล์ให้ก่อน แล้วถามยืนยันอีกครั้ง เมนูและราคาไม่หาย</p><input id="file" type="file" accept=".json,application/json" hidden></div>
   <div class="field"><span>เครื่องนี้ (รหัส ${h(L.dev||'-')})</span><div class="row"><button data-a="kitchenMode">${L.kitchen?'เลิกใช้เป็นจอครัว':'ใช้เป็นจอครัว'}</button><button data-a="logout">ออกจากระบบ</button></div><p class="dim">จอครัว: ตัวหนังสือใหญ่ มีเสียงเตือน และจอไม่ดับเอง</p></div></div><p class="dim">เวอร์ชัน ${VERSION}${SPACE==='trial'?' (ข้อมูลทดลอง)':''} · ${online?'เชื่อมต่อแล้ว':'ไม่ได้เชื่อมต่อ'}</p><button data-a="checkUpdate">ตรวจหาเวอร์ชันใหม่</button></section>`;
 }
 
@@ -281,9 +281,9 @@ const A={
   async clearSales(){
     if(!online)return toast('ต้องต่อเน็ตก่อนล้างข้อมูลขาย');toast('กำลังเตรียมไฟล์สำรอง');
     let x;try{x=await salesDocs()}catch(e){console.error(e);return toast('อ่านข้อมูลเดิมไม่ได้ ยังไม่ได้ลบอะไร')}
-    const os=x.orders.map(fromDoc),open=os.filter(o=>o.status==='open').length,ex=x.back.length;if(!os.length&&!ex)return toast('ไม่มีบิลหรือยอดขายให้ล้าง');
+    const os=x.orders.map(fromDoc),open=os.filter(o=>o.status==='open').length,ex=x.back.length,cl=x.close.length;if(!os.length&&!ex&&!cl)return toast('ไม่มีบิลหรือยอดขายให้ล้าง');
     if(os.length)backupFile(os);
-    const w=await ask('ล้างบิลและประวัติการขายทั้งหมด?','ล้างถาวร',{text:`จะลบ ${os.length.toLocaleString('th-TH')} บิล${open?` รวมบิลที่ยังเปิดอยู่ ${open} บิล`:''}${ex?` และยอดจาก Excel ${ex} ช่วง (ไม่อยู่ในไฟล์สำรอง ต้องนำเข้าใหม่จาก Excel)`:''} ของทุกเครื่อง เมนู ราคา จำนวนโต๊ะ และ PIN ยังอยู่ ${os.length?'ตรวจว่าไฟล์สำรองดาวน์โหลดแล้ว จากนั้น':''}พิมพ์คำว่า ล้าง เพื่อยืนยัน`,input:'พิมพ์ ล้าง',bad:1});
+    const w=await ask('ล้างบิลและประวัติการขายทั้งหมด?','ล้างถาวร',{text:`จะลบ ${os.length.toLocaleString('th-TH')} บิล${open?` รวมบิลที่ยังเปิดอยู่ ${open} บิล`:''}${ex?` และยอดจาก Excel ${ex} ช่วง (ไม่อยู่ในไฟล์สำรอง ต้องนำเข้าใหม่จาก Excel)`:''}${cl?` และรายการปิดสิ้นวัน ${cl} วัน (ไม่อยู่ในไฟล์สำรอง)`:''} ของทุกเครื่อง เมนู ราคา จำนวนโต๊ะ และ PIN ยังอยู่ ${os.length?'ตรวจว่าไฟล์สำรองดาวน์โหลดแล้ว จากนั้น':''}พิมพ์คำว่า ล้าง เพื่อยืนยัน`,input:'พิมพ์ ล้าง',bad:1});
     if(w===null)return;if(w.trim()!=='ล้าง')return toast('พิมพ์ไม่ตรง ยังไม่ได้ลบอะไร');
     try{await clearSales(x);past=[];toast('ล้างบิลและประวัติการขายแล้ว');refresh()}catch(e){console.error(e);toast('ล้างไม่ครบ ตรวจเน็ตแล้วกดล้างอีกครั้ง')}},
   async back(){try{await loadBack()}catch{return toast('ต้องต่อเน็ตก่อนดูข้อมูลย้อนหลัง')}backMenu()},
@@ -299,6 +299,13 @@ const A={
   async bkDel({v}){if(await ask(`ลบยอดย้อนหลัง ${pName(v)}?`,'ลบ',{text:baht(B.get(v).sum)+' นำเข้าไฟล์เดิมอีกครั้งได้',bad:1})===null)return;B.delete(v);write(b=>b.delete(col('back').doc(v)));backMenu();refresh()},
   offDish({v}){const d=dishOf(v);if(!d)return;dlg.close();write(b=>b.update(col('dishes').doc(v),{off:day()}));toast('พักขาย '+d.name+' แล้ว',()=>A.onDish({v}))},
   onDish({v}){const d=dishOf(v);if(!d)return;dlg.close();write(b=>b.update(col('dishes').doc(v),{off:DEL()}));toast(d.name+' กลับมาขายแล้ว')},
+  async closeDay(){const d=St.k==='day'?St.at:day();if(!online)return toast('ต้องต่อเน็ตก่อนปิดสิ้นวัน จะได้เห็นบิลของทุกเครื่อง');
+    let old;try{old=(await col('close').doc(d).get({source:'server'})).data()}catch(e){console.error(e);return toast('อ่านข้อมูลไม่ได้ ตรวจเน็ตแล้วลองใหม่')}if(old)C.set(d,old);Z={d};dlg.innerHTML='';drawClose(old)},
+  async saveClose(){const c=closeCalc(),r=c.r,d=Z.d;if(c.diff===null)return;if(dayKey(r)!==Z.key){drawClose();return toast('ยอดเพิ่งเปลี่ยนจากเครื่องอื่น ตรวจใหม่ก่อนบันทึก')}
+    const x={day:d,at:Date.now(),dev:L.dev,key:Z.key,sum:r.sum,bills:r.bills,voids:r.voids,disc:r.disc||0,discN:r.discN||0,cash:r.pay.cash||0,transfer:r.pay.transfer||0,none:r.pay.none||0,float:c.float,out:c.out,outWhy:$('#zwhy').value.trim(),expect:c.expect,got:c.got,diff:c.diff,note:$('#znote').value.trim()},b=dlg.querySelector('[data-a=saveClose]');b.disabled=true;
+    try{await col('close').doc(d).set(x);C.set(d,x);dlg.close();refresh();toast(`ปิดสิ้นวันแล้ว ${x.diff?'เงิน':''}${gapText(x.diff)}`)}catch(e){console.error(e);b.disabled=false;toast('บันทึกไม่สำเร็จ ตรวจเน็ตแล้วลองใหม่')}},
+  async copyClose({v}){try{await navigator.clipboard.writeText(closeText(v,C.get(v)));toast('คัดลอกแล้ว วางในไลน์ได้เลย')}catch(e){console.error(e);form('สรุปยอด',`<p style="white-space:pre-wrap;user-select:all">${h(closeText(v,C.get(v)))}</p>`,'')}},
+  openDay({v}){St.k='day';St.at=v;goStats();main.scrollTop=0},
   stTab({v}){St.tab=v;refresh();main.scrollTop=0}, stAll(){St.all=!St.all;refresh()},
   stKind({v}){St.k=v;St.at=day();goStats()}, stBy({v}){St.by=v;refresh()}, stRank({v}){St.rank=v;refresh()},
   stStep({n}){const [a,b]=range(St.k,St.at);St.at=n<0?plus(a,-1):plus(b,1);if(St.at>day())St.at=day();goStats()},
@@ -337,7 +344,7 @@ document.addEventListener('pointerover',e=>{const b=e.pointerType==='mouse'&&e.t
 document.addEventListener('submit',e=>{if(e.target.closest('#dlg'))e.preventDefault();if(e.target.id==='login'){e.preventDefault();login(e.target)}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('#dlg input:not([type=checkbox])')){e.preventDefault();dlg.querySelector('.go')?.click()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.closest('#dlg'))t.classList.remove('nil');
-  if(t.id==='q'){q=t.value;grid()}else if(t.id==='pnote')P.note=t.value;else if(t.id==='pprice'){P.price=t.value;syncWeigh()}else if(t.id==='pkg'){P.kg=t.value;P.by='kg';syncWeigh()}else if(t.id==='pbaht'){P.baht=t.value;P.by='baht';syncWeigh()}else if(t.id==='cash')change();else if(t.id==='dval'){T.val=t.value;syncPay()}else if(t.id==='dwhy')T.why=t.value;
+  if(t.id==='q'){q=t.value;grid()}else if(t.id==='pnote')P.note=t.value;else if(t.id==='pprice'){P.price=t.value;syncWeigh()}else if(t.id==='pkg'){P.kg=t.value;P.by='kg';syncWeigh()}else if(t.id==='pbaht'){P.baht=t.value;P.by='baht';syncWeigh()}else if(t.id==='cash')change();else if(t.id==='dval'){T.val=t.value;syncPay()}else if(t.id==='dwhy')T.why=t.value;else if(['zfloat','zout','zgot'].includes(t.id))syncClose();
   else if(t.id==='cname'){L.cart.name=t.value;keep();nameHint()}
   else if(t.id==='allergy'||t.id==='onote'){L.cart[t.id==='onote'?'note':'allergy']=t.value;keep()}});
 document.addEventListener('change',async e=>{const t=e.target,c=t.dataset.c;

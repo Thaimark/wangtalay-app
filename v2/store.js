@@ -60,12 +60,12 @@ async function claimDevice(){
 // เมื่อมีเครื่องใดล้างหรือกู้คืนข้อมูล ทุกเครื่องต้องทิ้งสรุปยอดที่จำไว้
 let cleared=0;
 let gen=0;
-const wipe=()=>{rolled=from0='';D.clear();B.clear();backLoaded=false};
+const wipe=()=>{rolled=from0='';D.clear();B.clear();C.clear();backLoaded=false};
 const forget=()=>{gen++;wipe();if(live&&view==='stats')goStats()};
-const salesDocs=async()=>{const [orders,daily,back]=await Promise.all(['orders','daily','back'].map(n=>col(n).get({source:'server'})));return {orders:orders.docs,daily:daily.docs,back:back.docs}};
+const salesDocs=async()=>{const [orders,daily,back,close]=await Promise.all(['orders','daily','back','close'].map(n=>col(n).get({source:'server'})));return {orders:orders.docs,daily:daily.docs,back:back.docs,close:close.docs}};
 // ลบเฉพาะรายการที่อ่านและสำรองไว้แล้ว บิลที่เข้ามาระหว่างยืนยันจึงไม่หายโดยไม่มีสำรอง
-async function clearSales({orders,daily,back}){
-  await col('meta').doc('stats').delete();const ds=[...orders,...daily,...back];
+async function clearSales({orders,daily,back,close}){
+  await col('meta').doc('stats').delete();const ds=[...orders,...daily,...back,...close];
   for(let i=0;i<ds.length;i+=400){const b=fs.batch();ds.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
   await col('meta').doc('settings').update({cleared:Date.now()});forget();
 }
