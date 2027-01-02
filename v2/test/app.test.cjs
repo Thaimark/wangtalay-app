@@ -64,6 +64,16 @@ const step=s=>console.log('✓',s);
     const nos=await pc.evaluate(()=>O.map(o=>(o.dev||'')+o.no));assert.equal(new Set(nos).size,nos.length,nos.join());
     await nav(pc,'บิล');await shot(pc,'merge');await pc.click('[data-a=merge]');await until(ph,()=>opens('โต๊ะ 5').length===1&&total(opens('โต๊ะ 5')[0].lines)===115);
     step('เน็ตกลับมาแล้วส่งเอง เลขบิลไม่ซ้ำ และรวมบิลได้');
+    // กลับบ้าน 2 คนพร้อมกัน: สั่งเพิ่มต้องเข้าบิลที่เลือกเท่านั้น
+    const away=()=>pc.evaluate(()=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').map(o=>o.lines.length)), sent=()=>until(pc,()=>L.cart.lines.length===0);
+    for(const x of['สุกี้','ข้าวคะน้า']){await nav(pc,'สั่ง');await add(pc,x,'หมู');await pc.selectOption('#table','กลับบ้าน');await pc.click('[data-a=send]');await sent()}
+    await until(pc,()=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').length===2);assert.deepEqual(await away(),[1,1]);
+    const ids=await pc.evaluate(()=>O.filter(o=>o.table==='กลับบ้าน'&&o.status==='open').map(o=>o.id));
+    await nav(pc,'บิล');await pc.click(`[data-a=more][data-o="${ids[1]}"]`);await add(pc,'ตำไทยปู');if(shots)await shot(pc,'away');assert.match(await pc.locator('[data-a=send]').innerText(),/สั่งเพิ่มในบิลกลับบ้าน #/);await pc.click('[data-a=send]');await sent();await until(tb,i=>O.find(o=>o.id===i)?.lines.length===2,ids[1]);assert.deepEqual(await away(),[1,2]);
+    await add(pc,'ตำไทยปู');await pc.selectOption('#table','#'+ids[0]);await pc.click('[data-a=send]');await sent();assert.deepEqual(await away(),[2,2]);
+    // อีกเครื่องปิดบิลไปก่อน: ต้องเตือน ไม่เปิดบิลใหม่เงียบๆ
+    await nav(pc,'บิล');await pc.click(`[data-a=more][data-o="${ids[0]}"]`);await add(pc,'ตำไทยปู');await ph.evaluate(ids=>ids.forEach(i=>patchOrder(i,{status:'void',why:''})),ids);await until(pc,()=>!O.some(o=>o.table==='กลับบ้าน'&&o.status==='open'));await pc.click('[data-a=send]');await until(pc,()=>/บิลเดิมปิดไปแล้ว/.test(document.querySelector('#toast').textContent)&&L.cart.lines.length===1);
+    await pc.evaluate(async ids=>{L.cart=emptyCart();keep();render();await Promise.all(ids.map(i=>col('orders').doc(i).delete()))},ids);await until(ph,()=>!O.some(o=>o.table==='กลับบ้าน'));step('สั่งเพิ่มบิลกลับบ้านเข้าถูกบิล และเตือนเมื่อบิลถูกปิดไปก่อน');
     // ของหมด
     await nav(pc,'สั่ง');await pc.click('[data-a=stock]');await pc.locator('[data-a=ing]',{hasText:'ปู'}).click();await pc.locator('[data-a=ing]',{hasText:'หอย'}).click();await until(ph,()=>TODAY_OUT().ings.length===2);await pc.locator('[data-a=ing]',{hasText:'ปู'}).click();await until(ph,()=>TODAY_OUT().ings.join()==='หอย');await pc.click('#dlg [data-a=closeDlg]');step('ของหมดขึ้นทุกเครื่อง');
     // เมนูถูกลบระหว่างที่อีกเครื่องเปิดอยู่

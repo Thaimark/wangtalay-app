@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2.6';
+const VERSION='2.7';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -20,6 +20,8 @@ const dOut=d=>TODAY_OUT().dishes.includes(d.id)||d.vs.every(vOut)&&!d.swap.some(
 function flip(k,v){const o=TODAY_OUT(),F=firebase.firestore.FieldValue,ref=col('meta').doc('stock');
   write(b=>S.out.day===day()?b.update(ref,{[k]:o[k].includes(v)?F.arrayRemove(v):F.arrayUnion(v)}):b.set(ref,{...o,[k]:[v]}))}
 const opens=t=>t&&t!=='กลับบ้าน'?O.filter(o=>o.status==='open'&&o.table===t):[], openBill=t=>opens(t)[0];
+// บิลที่จะสั่งเพิ่ม: ระบุเลขบิล (กลับบ้านมีหลายคนพร้อมกัน) หรือบิลที่เปิดอยู่ของโต๊ะนั้น
+const target=c=>c.bill?O.find(o=>o.id===c.bill&&o.status==='open'):openBill(c.table);
 const waiting=()=>O.filter(o=>o.status!=='void').flatMap(o=>[...new Set(o.lines.map(l=>l.b))].map(b=>({o,b,ls:o.lines.filter(l=>l.b===b&&!l.void)})).filter(c=>c.ls.some(l=>l.st<2))).sort((a,b)=>a.b-b.b);
 
 /* ---------- แถบแจ้งเตือน และการวาดใหม่เมื่อเครื่องอื่นแก้ข้อมูล ---------- */
@@ -66,15 +68,15 @@ function grid(){
 }
 const desc=l=>`<b>${h(l.name)}</b>${l.adds.map(a=>`<div class="dim">+ ${h(a.name)}${a.n>1?' ×'+a.n:''}</div>`).join('')}${l.note?`<div class="note">${h(l.note)}</div>`:''}`;
 function cart(){
-  const c=L.cart, bill=openBill(c.table), n=c.lines.reduce((s,l)=>s+l.qty,0);
+  const c=L.cart, bill=target(c), away=c.date?[]:O.filter(o=>o.status==='open'&&o.table==='กลับบ้าน'), n=c.lines.reduce((s,l)=>s+l.qty,0);
   $('#cart').innerHTML=`<div class="body"><div class="row"><h2 class="grow">${c.date?'คีย์บิลย้อนหลัง':'ออเดอร์ใหม่'}</h2><button class="close" data-a="cartClose">กลับไปเมนู</button></div>
   ${c.date?`<div class="need row"><span class="grow">วันที่ <b>${fmt(c.date,{day:'numeric',month:'short',year:'numeric'})}</b><br><span class="dim">ไม่ส่งเข้าครัว</span></span><button data-a="backStop">เลิกคีย์ย้อนหลัง</button></div>`:''}
-  <label class="field"><span>โต๊ะ</span><select id="table"><option value="">เลือกโต๊ะหรือกลับบ้าน</option>${['กลับบ้าน',...Array.from({length:S.tables},(_,i)=>'โต๊ะ '+(i+1))].map(t=>`<option${t===c.table?' selected':''} value="${t}">${t}${openBill(t)?' (มีบิลเปิดอยู่)':''}</option>`).join('')}</select></label>
+  <label class="field"><span>โต๊ะ</span><select id="table"><option value="">เลือกโต๊ะหรือกลับบ้าน</option><option value="กลับบ้าน"${c.table==='กลับบ้าน'&&!bill?' selected':''}>กลับบ้าน${away.length?' (บิลใหม่)':''}</option>${away.map(o=>`<option value="#${h(o.id)}"${o===bill?' selected':''}>กลับบ้าน ${no(o)} (สั่งเพิ่ม)</option>`).join('')}${Array.from({length:S.tables},(_,i)=>'โต๊ะ '+(i+1)).map(t=>`<option${t===c.table?' selected':''} value="${t}">${t}${openBill(t)?' (มีบิลเปิดอยู่)':''}</option>`).join('')}</select></label>
   ${c.lines.map((l,i)=>`<button class="line" data-a="editLine" data-v="${i}"><span class="q">${l.qty}×</span><span class="grow">${desc(l)}</span><span class="num">${baht(each(l)*l.qty)}</span></button>`).join('')||'<p class="dim">แตะเมนูเพื่อเพิ่มรายการ</p>'}
   <label class="field"><span class="red">แพ้อาหาร</span><input id="allergy" maxlength="100" placeholder="เช่น แพ้กุ้ง" value="${h(c.allergy)}"></label>
   <label class="field"><span>หมายเหตุทั้งออเดอร์</span><input id="onote" maxlength="200" placeholder="เช่น เสิร์ฟพร้อมกัน" value="${h(c.note)}"></label></div>
   <div class="foot"><div class="total"><span>รวม ${n} รายการ</span><span class="big num">${baht(total(c.lines))}</span></div>
-  <button class="go full" data-a="send"${c.lines.length?'':' disabled'}>${c.date?'บันทึกบิลย้อนหลัง':bill?`สั่งเพิ่มในบิล${h(c.table)}`:'ส่งออเดอร์'}</button></div>`;
+  <button class="go full" data-a="send"${c.lines.length?'':' disabled'}>${c.date?'บันทึกบิลย้อนหลัง':bill?`สั่งเพิ่มในบิล${h(c.table)} ${no(bill)}`:'ส่งออเดอร์'}</button></div>`;
   $('#bar').innerHTML=`<span>ออเดอร์ใหม่ ${n} รายการ</span><span class="num">${baht(total(c.lines))}</span>`; $('#bar').hidden=!n;
 }
 const ST=['รอทำ','กำลังทำ','เสร็จ'];
@@ -93,7 +95,7 @@ function vBills(){
   ${o.allergy?`<div class="allergy">แพ้: ${h(o.allergy)}</div>`:''}
   ${o.lines.map(l=>`<div class="line${l.void?' void':''}"><span class="q">${l.qty}×</span><span class="grow">${desc(l)}<div class="dim">${l.void?'ยกเลิกแล้ว':ST[l.st]}</div></span><span class="num">${baht(each(l)*l.qty)}</span>${l.void?'':`<button class="flat bad" data-a="voidLine" data-o="${h(o.id)}" data-l="${h(l.id)}" aria-label="ยกเลิก ${h(l.name)}">ยกเลิก</button>`}</div>`).join('')}
   <div class="total" style="margin-top:10px"><span>รวม</span><span class="big num">${baht(total(o.lines))}</span></div>
-  <div class="row">${o.table==='กลับบ้าน'?'':`<button data-a="more" data-v="${h(o.table)}">สั่งเพิ่ม</button>`}${opens(o.table)[0]&&opens(o.table)[0]!==o?`<button class="sun" data-a="merge" data-o="${h(o.id)}">รวมกับบิล ${no(opens(o.table)[0])}</button>`:''}<button class="bad" data-a="voidBill" data-o="${h(o.id)}">ยกเลิกบิล</button><button class="go grow" data-a="pay" data-o="${h(o.id)}">คิดเงิน</button></div></article>`).join('')}</div>`:'<p class="dim">ไม่มีบิลค้าง</p>'}</section>
+  <div class="row"><button data-a="more" data-o="${h(o.id)}">สั่งเพิ่ม</button>${opens(o.table)[0]&&opens(o.table)[0]!==o?`<button class="sun" data-a="merge" data-o="${h(o.id)}">รวมกับบิล ${no(opens(o.table)[0])}</button>`:''}<button class="bad" data-a="voidBill" data-o="${h(o.id)}">ยกเลิกบิล</button><button class="go grow" data-a="pay" data-o="${h(o.id)}">คิดเงิน</button></div></article>`).join('')}</div>`:'<p class="dim">ไม่มีบิลค้าง</p>'}</section>
   <section><div class="row"><h2 class="grow">บิลที่ปิดแล้ว</h2><input id="billday" type="date" aria-label="เลือกวันที่" value="${billDay}" max="${day()}" style="width:170px"></div>
   <p>รับเงินแล้ว ${paid.length} บิล รวม <b class="num">${baht(paid.reduce((s,o)=>s+due(o),0))}</b></p>
   ${list.map(o=>`<div class="line${o.status==='void'?' void':''}"><span class="q">${no(o)}</span><span class="grow">${h(o.table)} <span class="dim">${o.status==='void'?'ยกเลิก'+(o.why?': '+h(o.why):''):(o.back?'คีย์ย้อนหลัง':'ปิดบิล '+time(o.paidAt))+(PAY[o.pay]?' · '+PAY[o.pay]:'')}</span>${o.status==='paid'&&!o.back&&total(o.lines)!==due(o)?`<div class="note">มีรายการเปลี่ยนหลังปิดบิล ยอดตอนนี้ ${baht(total(o.lines))} กด "เปิดใหม่" เพื่อคิดเงินอีกครั้ง</div>`:''}<div class="dim">${o.lines.filter(l=>!l.void).map(l=>h(l.name)+(l.qty>1?' ×'+l.qty:'')).join(', ')}</div></span><span class="num">${baht(due(o))}</span>${o.back?`<button class="flat bad" data-a="backDel" data-o="${h(o.id)}">ลบ</button>`:''}${billDay===day()?`<button class="flat" data-a="reopen" data-o="${h(o.id)}">เปิดใหม่</button>`:''}</div>`).join('')}</section>`;
@@ -202,14 +204,15 @@ const A={
   send(){
     const c=L.cart;if(!c.lines.length)return;if(!c.table){$('#table').focus();return toast('เลือกโต๊ะหรือกลับบ้านก่อน')}
     if(c.date)return backPay();
+    if(c.bill&&!target(c)){delete c.bill;keep();cart();return toast('บิลเดิมปิดไปแล้ว ถ้ากดส่งอีกครั้งจะเปิดเป็นบิลใหม่')}
     if(!L.dev){claimDevice().catch(()=>{});return toast('กำลังเชื่อมต่อครั้งแรก ต่อเน็ตแล้วกดส่งอีกครั้ง')}
-    const b=Date.now(),o=openBill(c.table),note=c.note.trim(),al=c.allergy.trim(),ls=c.lines.map((l,i)=>({...l,cat:dishOf(l.dish)?.cat||'',b,i,st:0}));let n;
+    const b=Date.now(),o=target(c),note=c.note.trim(),al=c.allergy.trim(),ls=c.lines.map((l,i)=>({...l,cat:dishOf(l.dish)?.cat||'',b,i,st:0}));let n;
     if(o){const f=Object.fromEntries(ls.map(l=>['lines.'+l.id,l]));if(note)f['notes.'+b]=note;if(al&&!o.allergy.includes(al))f.allergy=[o.allergy,al].filter(Boolean).join(', ');patchOrder(o.id,f);n=no(o)}
     else{if(L.seq.day!==day())L.seq={day:day(),n:0};const x={dev:L.dev,no:++L.seq.n,day:day(),at:b,table:c.table,status:'open',allergy:al,notes:note?{[b]:note}:{},lines:toMap(ls)};write(w=>w.set(col('orders').doc(uid()),x));n=no(x)}
     const t=c.table;L.cart=emptyCart();keep();A.cartClose();render();toast(`ส่งออเดอร์ ${t} แล้ว (${n})${online?'':' รอส่งเมื่อเน็ตกลับมา'}`)},
   next({o,l}){const x=order(o),n=x?.lines.find(y=>y.id===l);if(!n)return toast(MOVED);const was=n.st,set=s=>patchOrder(o,{['lines.'+l+'.st']:s});set((was+1)%3);if(was===1)toast(n.name+' เสร็จแล้ว',()=>set(was))},
   allDone({o,b}){const x=order(o),ls=x?.lines.filter(l=>l.b===+b&&!l.void)||[];if(!ls.length)return toast(MOVED);const set=f=>patchOrder(o,Object.fromEntries(ls.map(l=>['lines.'+l.id+'.st',f(l)])));set(()=>2);toast(x.table+' เสร็จทั้งหมด',()=>set(l=>l.st))},
-  more({v}){L.cart.table=v;keep();view='order';unlocked=false;render()},
+  more({o}){const x=live_(o);if(!x)return;if(L.cart.date){if(L.cart.lines.length)return toast('กำลังคีย์บิลย้อนหลังอยู่ บันทึกหรือเลิกคีย์ก่อน');L.cart=emptyCart()}L.cart.table=x.table;L.cart.bill=x.id;keep();view='order';unlocked=false;render()},
   async voidLine({o,l}){const x=live_(o),n=x?.lines.find(y=>y.id===l);if(!n||await ask(`ยกเลิก ${n.name}?`,'ยกเลิกรายการ',{text:`${x.table} · จำนวน ${n.qty} · ${baht(each(n)*n.qty)}`,bad:1})===null||!live_(o))return;patchOrder(o,{['lines.'+l+'.void']:true})},
   async voidBill({o}){const x=live_(o);if(!x)return;const why=await ask(`ยกเลิกบิล ${x.table} ${no(x)}?`,'ยกเลิกบิล',{text:'บิลจะยังอยู่ในรายการของวันนี้ แต่ไม่นับยอด',input:'เหตุผล (ไม่บังคับ)',bad:1});if(why===null||!live_(o))return;patchOrder(o,{status:'void',why})},
   merge({o}){const x=live_(o),t=x&&opens(x.table)[0];if(!t||t===x)return;
@@ -303,7 +306,7 @@ document.addEventListener('input',e=>{const t=e.target;if(t.closest('#dlg'))t.cl
   if(t.id==='q'){q=t.value;grid()}else if(t.id==='pnote')P.note=t.value;else if(t.id==='pprice'){P.price=t.value;syncWeigh()}else if(t.id==='pkg'){P.kg=t.value;P.by='kg';syncWeigh()}else if(t.id==='pbaht'){P.baht=t.value;P.by='baht';syncWeigh()}else if(t.id==='cash')change();
   else if(t.id==='allergy'||t.id==='onote'){L.cart[t.id==='onote'?'note':'allergy']=t.value;keep()}});
 document.addEventListener('change',async e=>{const t=e.target,c=t.dataset.c;
-  if(t.id==='table'){L.cart.table=t.value;keep();cart()}
+  if(t.id==='table'){const x=t.value[0]==='#'&&order(t.value.slice(1));L.cart.table=x?x.table:t.value;if(x)L.cart.bill=x.id;else delete L.cart.bill;keep();cart()}
   else if(t.id==='billday'){billDay=t.value||day();past=billDay===day()?[]:await pastDay(billDay);render()}
   else if(t.id==='file'&&t.files[0]){const f=t.files[0];t.value='';restoreFile(f)}
   else if(c==='price'){const {id,...d}=structuredClone(dishOf(t.dataset.d)||{}),v=d.vs?.find(v=>v.id===t.dataset.v),p=readPrice(t.value);if(!v)return toast('เมนูนี้เปลี่ยนจากเครื่องอื่นแล้ว เปิดหน้านี้ใหม่');if(p===undefined){t.value=v.price??'';return toast('ราคาต้องเป็นจำนวนเต็มมากกว่า 0 ราคาเดิมไม่เปลี่ยน')}
