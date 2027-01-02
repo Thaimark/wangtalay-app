@@ -1,16 +1,8 @@
-<!DOCTYPE html>
-<html lang="th"><head><meta charset="utf-8">
-<title>รับออเดอร์วังทะเลเชียงดาว</title>
-<meta name="claude:search" content="แอปรับออเดอร์ร้านอาหารภาษาไทย เลือกเมนู เนื้อสัตว์ add-on และหมายเหตุ ส่งเข้ารายการรอทำ ปิดบิล และแก้ราคาได้เอง หน้าตาสีน้ำเงินเหลืองแบบป้ายร้าน Restaurant order taking, simple POS, kitchen queue.">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b5cab">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="stylesheet" href="style.css"></head>
-<body>
-<header><h1>วังทะเลเชียงดาว</h1><nav id="nav" aria-label="หน้าหลัก"></nav></header>
-<div id="warn" role="alert" hidden></div>
-<main id="main"></main>
-<dialog id="dlg"></dialog><dialog id="ask"></dialog>
-<div id="toast" role="status" popover="manual"></div>
-<script src="firebase-app-compat.js"></script><script src="firebase-auth-compat.js"></script><script src="firebase-firestore-compat.js"></script>
-<script src="config.js"></script><script src="seed.js"></script><script src="store.js"></script><script src="stats.js"></script><script src="back.js"></script><script src="insight.js"></script><script src="close.js"></script><script src="app.js"></script>
-</body></html>
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="20;url=../"><title>วังทะเลเชียงดาว</title>
+<p style="font:18px sans-serif;padding:24px">กำลังเปิดแอป ถ้าไม่ไปต่อให้แตะ <a href="../">ลิงก์หลัก</a></p>
+<script>
+// เครื่องที่เคยใช้ 1.1 ต้องรอให้ลิงก์หลักได้ชุดใหม่ก่อน ไม่อย่างนั้นจะเห็น 1.1 กับข้อมูลเก่า
+(async()=>{try{const r=await navigator.serviceWorker?.getRegistration('../');
+  if(r)await Promise.race([new Promise(k=>setTimeout(k,15000)),(async()=>{await r.update();const w=r.installing||r.waiting;if(w)await new Promise(k=>{const f=()=>{if(w.state==='installed')w.postMessage('skip');if(/activated|redundant/.test(w.state))k()};w.addEventListener('statechange',f);f()})})()]);
+}catch(e){console.warn(e)}location.replace('../')})();
+</script></html>

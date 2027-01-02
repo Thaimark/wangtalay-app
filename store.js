@@ -1,7 +1,8 @@
 'use strict';
-// ข้อมูลกลางบน Firestore: spaces/{trial|live}/{dishes,addons,meta,orders}
-// /v2/ ใช้พื้นที่ทดลอง แยกจากข้อมูลที่ใช้ขายจริง
-const SPACE=location.pathname.includes('/v2/')?'trial':'live';
+// ข้อมูลกลางบน Firestore: spaces/{SPACE}/{dishes,addons,meta,orders}
+// ข้อมูลขายจริงอยู่ที่ spaces/trial เพราะร้านใช้ต่อจากช่วงทดลองโดยไม่ย้ายข้อมูล ห้ามเปลี่ยนชื่อนี้
+// โฟลเดอร์ /next/ สำหรับทดลองเวอร์ชันหน้า ใช้ข้อมูลแยก
+const TRIAL=location.pathname.includes('/next/'), SPACE=TRIAL?'next':'trial';
 const day=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 // cart.date มีค่าเฉพาะตอนคีย์บิลย้อนหลัง

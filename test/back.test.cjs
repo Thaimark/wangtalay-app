@@ -1,18 +1,18 @@
 // ข้อมูลย้อนหลังและช่วยคัดเมนู (ใช้ Firebase Emulator คนละ project กับชุดอื่น จึงรันพร้อมกันได้)
 const {chromium}=require('playwright'),{spawn,execFileSync}=require('child_process'),assert=require('assert'),fs=require('fs'),path=require('path'),os=require('os');
-const v2=path.join(__dirname,'..'),PROJ='demo-wtl-back',PORT=8133,shots=process.env.SHOTS,ok=s=>console.log('✓',s);
+const root=path.join(__dirname,'..'),PROJ='demo-wtl-back',PORT=8133,shots=process.env.SHOTS,ok=s=>console.log('✓',s);
 (async()=>{
   await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJ}/databases/(default)/documents`,{method:'DELETE'});
   await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROJ}/accounts`,{method:'DELETE'});
   await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJ}/accounts`,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer owner'},body:JSON.stringify({localId:'SHOP_UID',email:'shop@example.com',password:'secret123'})});
-  const d=fs.mkdtempSync(path.join(os.tmpdir(),'wtb-'));fs.cpSync(v2,d+'/v2',{recursive:true});
-  fs.writeFileSync(d+'/v2/config.js',`const FB={apiKey:'x',projectId:'${PROJ}',authDomain:'x',appId:'x',emulator:true};`);
+  const d=fs.mkdtempSync(path.join(os.tmpdir(),'wtb-'));fs.cpSync(root,d,{recursive:true,filter:f=>!f.includes('.git')});
+  fs.writeFileSync(d+'/config.js',`const FB={apiKey:'x',projectId:'${PROJ}',authDomain:'x',appId:'x',emulator:true};`);
   const srv=spawn('python3',['-m','http.server',String(PORT),'-d',d],{stdio:'ignore'});await new Promise(r=>setTimeout(r,700));
   const br=await chromium.launch(),errs=[];
   try{
     const c=await br.newContext({viewport:{width:1180,height:1000},acceptDownloads:true,timezoneId:'Asia/Bangkok'}),p=await c.newPage();p.setDefaultTimeout(8000);p.on('pageerror',e=>errs.push(e.message));
     await p.clock.setFixedTime(new Date('2027-01-10T15:30:00+07:00'));
-    await p.goto(`http://localhost:${PORT}/v2/`);await p.fill('[name=email]','shop@example.com');await p.fill('[name=pass]','secret123');await p.click('#login .go');await p.click('[data-a=useSeed]');await p.locator('#ask button[value=ok]').click();await p.waitForSelector('.dish');await p.waitForFunction(()=>L.dev);
+    await p.goto(`http://localhost:${PORT}/`);await p.fill('[name=email]','shop@example.com');await p.fill('[name=pass]','secret123');await p.click('#login .go');await p.click('[data-a=useSeed]');await p.locator('#ask button[value=ok]').click();await p.waitForSelector('.dish');await p.waitForFunction(()=>L.dev);
     const nav=t=>p.locator('#nav button',{hasText:t}).click(), idle=()=>p.waitForFunction(()=>view==='stats'&&rolled===day()&&backLoaded&&!St.busy);
     const dialog=async()=>{await p.click('[data-a=back]');await p.waitForSelector('#bkyear')}, imp=async f=>{await p.setInputFiles('#bkfile',f);await p.waitForFunction(()=>document.querySelector('#dlg h2')?.textContent==='ตรวจก่อนนำเข้า')};
     await nav('ยอดขาย');await idle();await dialog();
