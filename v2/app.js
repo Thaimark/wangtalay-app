@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2.4';
+const VERSION='2.5';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -124,8 +124,15 @@ function ask(title,ok,{text='',input,type='text',bad}={}){
 let P=null; // จานที่กำลังเลือก
 const CHIPS=['ไม่เผ็ด','เผ็ดน้อย','เผ็ดมาก','ไม่ใส่ผัก','ไม่ใส่ผงชูรส','แยกน้ำ'];
 const dishOf=id=>S.dishes.find(d=>d.id===id);
+// ของชั่ง: ใส่กิโลหรือยอดเงินอย่างใดอย่างหนึ่ง อีกช่องคำนวณจากราคาต่อ กก. ยอดเงินที่พิมพ์ใช้ตามนั้นเป๊ะ ส่วนกิโลปัด 3 ตำแหน่ง
+const kgOf=(baht,rate)=>Math.max(.001,Math.round(baht/rate*1000)/1000);
+function weigh(rate){
+  if(P.by==='baht'){const b=readPrice(P.baht),kg=rate&&b?kgOf(b,rate):undefined;return kg<=100?{kg,price:b}:{}}
+  const kg=readKg(P.kg);return {kg,price:rate&&kg?Math.max(1,Math.round(rate*kg)):undefined}}
+// เติมอีกช่องขณะพิมพ์ โดยไม่แตะช่องที่กำลังพิมพ์อยู่
+function syncWeigh(){const a=$('#pkg');if(a){const l=(P.v||P.swap)&&pickLine();if(P.by==='baht')a.value=l?.kg??'';else $('#pbaht').value=l?.price??''}putLabel()}
 function pickLine(){ // ประกอบเป็นรายการในออเดอร์
-  const d=dishOf(P.dish), v=d.vs.find(v=>v.id===P.v), fixed=v?.price??null, rate=fixed??readPrice(P.price), kg=d.kg?readKg(P.kg):null, price=d.kg?(rate&&kg?Math.max(1,Math.round(rate*kg)):undefined):rate;
+  const d=dishOf(P.dish), v=d.vs.find(v=>v.id===P.v), fixed=v?.price??null, rate=fixed??readPrice(P.price), {kg,price}=d.kg?weigh(rate):{kg:null,price:rate};
   const name=v?[d.name,v.label,kg&&kg+' กก.'].filter(Boolean).join(' '):d.vs.every(v=>!v.label)?`${d.name} เปลี่ยนเป็น${P.swap}`:`${d.name} ${P.swap}`;
   return {id:P.id,dish:d.id,v:P.v,swap:P.swap,name,price,rate,kg,fixed:fixed!==null,adds:S.addons.filter(a=>P.adds[a.id]).map(a=>({id:a.id,name:a.name,price:a.price,n:P.adds[a.id]})),qty:P.qty,note:P.note.trim()};
 }
@@ -136,14 +143,15 @@ function drawPick(){
   ${d.vs.length>1||d.vs[0].label||d.swap.length?`<div class="pills" style="margin-top:8px">${d.vs.map(v=>`<button type="button" data-a="v" data-v="${h(v.id)}" class="${P.v===v.id?'on':''}" aria-pressed="${P.v===v.id}"${vOut(v)?' disabled':''}>${h(v.label||'ตามเมนู')} ${vOut(v)?'หมด':v.price===null?'ใส่ราคา':v.price}</button>`).join('')}</div>`:''}
   ${d.swap.length?`<h3>เปลี่ยนเนื้อสัตว์ (ใส่ราคาเอง)</h3><div class="pills ask">${d.swap.map(g=>`<button type="button" data-a="swap" data-v="${h(g)}" class="${P.swap===g?'on':''}" aria-pressed="${P.swap===g}"${out.ings.includes(g)?' disabled':''}>${h(g)}${out.ings.includes(g)?' หมด':''}</button>`).join('')}</div>`:''}
   ${l&&!l.fixed?`<label class="field need"><span>ราคา ${h(l.name)} (บาท${d.kg?' ต่อ กก.':''})</span><input id="pprice" inputmode="numeric" value="${h(P.price)}" placeholder="เช่น 60"></label>`:''}
-  ${d.kg?`<label class="field need"><span>น้ำหนัก (กก.)</span><input id="pkg" inputmode="decimal" value="${h(P.kg)}" placeholder="เช่น 0.75"></label><div class="pills" style="margin-top:8px">${[.5,1,1.5,2].map(n=>`<button type="button" data-a="kg" data-v="${n}">${n} กก.</button>`).join('')}</div>`:''}
+  ${d.kg?`<div class="need"><p>ใส่ช่องใดช่องหนึ่ง อีกช่องคำนวณให้${l?.rate?` · กก.ละ <b>${baht(l.rate)}</b>`:''}</p><div class="weigh"><label class="field"><span>น้ำหนัก (กก.)</span><input id="pkg" inputmode="decimal" autocomplete="off" value="${h(P.by==='baht'?l?.kg??'':P.kg)}" placeholder="เช่น 0.75"></label><label class="field"><span>ยอดเงิน (บาท)</span><input id="pbaht" inputmode="numeric" autocomplete="off" value="${h(P.by==='baht'?P.baht:l?.price??'')}" placeholder="เช่น 200"></label>
+  <div class="pills">${[.5,1,1.5,2].map(n=>`<button type="button" data-a="kg" data-v="${n}">${n} กก.</button>`).join('')}</div><div class="pills">${[100,200,300,500].map(n=>`<button type="button" data-a="baht" data-v="${n}">${n} ฿</button>`).join('')}</div></div></div>`:''}
   ${adds.length?`<h3>เพิ่ม</h3>${adds.map(a=>`<div class="row"><span class="grow">${h(a.name)} <span class="dim">+${a.price}</span></span><span class="step"><button type="button" data-a="addn" data-v="${h(a.id)}" data-n="-1" aria-label="ลด ${h(a.name)}">−</button><b class="num">${P.adds[a.id]||0}</b><button type="button" data-a="addn" data-v="${h(a.id)}" data-n="1" aria-label="เพิ่ม ${h(a.name)}">+</button></span></div>`).join('')}`:''}
   <h3>หมายเหตุ</h3><div class="pills" style="margin-bottom:8px">${CHIPS.map(c=>`<button type="button" data-a="chip" data-v="${c}" class="${P.note.split(', ').includes(c)?'on':''}">${c}</button>`).join('')}</div><input id="pnote" maxlength="200" aria-label="หมายเหตุของจานนี้" placeholder="พิมพ์หมายเหตุเพิ่มเติม" value="${h(P.note)}">
   <div class="row" style="margin-top:14px"${d.kg?' hidden':''}><h3 class="grow" style="margin:0">จำนวน</h3><span class="step"><button type="button" data-a="qty" data-n="-1" aria-label="ลดจำนวน">−</button><b class="num">${P.qty}</b><button type="button" data-a="qty" data-n="1" aria-label="เพิ่มจำนวน">+</button></span></div></div>
   <div class="foot">${P.at!==undefined?'<button type="button" class="bad" data-a="dropLine">ลบ</button>':''}<button type="button" data-a="closeDlg">ปิด</button><button type="button" class="go grow" data-a="putLine" id="put"></button></div></form>`;
   putLabel(); dlg.querySelector('.body').scrollTop=top; if(!dlg.open)dlg.showModal();
 }
-function putLabel(){const l=(P.v||P.swap)&&pickLine(),b=$('#put');b.disabled=!l?.price;b.textContent=!l?'เลือกเนื้อสัตว์หรือขนาดก่อน':!l.rate?'ใส่ราคาก่อน':!l.price?'ใส่น้ำหนักก่อน':`${P.at!==undefined?'บันทึก':'เพิ่ม'} · ${baht(each(l)*l.qty)}`}
+function putLabel(){const l=(P.v||P.swap)&&pickLine(),b=$('#put');b.disabled=!l?.price;b.textContent=!l?'เลือกเนื้อสัตว์หรือขนาดก่อน':!l.rate?'ใส่ราคาก่อน':!l.price?'ใส่น้ำหนักหรือยอดเงินก่อน':`${P.at!==undefined?'บันทึก':'เพิ่ม'} · ${baht(each(l)*l.qty)}`}
 let E=null; // เมนูที่กำลังแก้
 function syncE(){const f=dlg.querySelector('form');E.name=f.ename.value.trim();E.en=f.een.value.trim();E.cat=f.ecat.value.trim();E.kg=f.ekg.checked;
   f.querySelectorAll('.vrow').forEach((r,i)=>{const [a,b]=r.querySelectorAll('input');Object.assign(E.vs[i],{label:a.value.trim(),raw:b.value,ing:r.querySelector('select').value})});
@@ -182,11 +190,11 @@ const A={
   dishOut(){flip('dishes',P.dish);dlg.close()},
   dish({v}){const d=dishOf(v),ok=d.vs.filter(x=>!vOut(x));
     if(dOut(d)&&!TODAY_OUT().dishes.includes(v))return toast('วัตถุดิบของเมนูนี้หมด แก้ได้ที่ปุ่ม "ของหมด"');
-    P={id:uid(),dish:v,v:d.vs.length===1&&ok.length?ok[0].id:null,swap:null,price:'',kg:'',adds:{},qty:1,note:''};drawPick()},
+    P={id:uid(),dish:v,v:d.vs.length===1&&ok.length?ok[0].id:null,swap:null,price:'',kg:'',baht:'',by:'kg',adds:{},qty:1,note:''};drawPick()},
   editLine({v}){const l=L.cart.lines[v],d=dishOf(l.dish);if(!d||l.v&&!d.vs.some(x=>x.id===l.v)){L.cart.lines.splice(v,1);keep();render();return toast('เมนูนี้ถูกลบไปแล้ว จึงนำออกจากออเดอร์')}
-    P={id:l.id,at:+v,dish:l.dish,v:l.v,swap:l.swap,price:String(l.rate),kg:String(l.kg??''),adds:Object.fromEntries(l.adds.map(a=>[a.id,a.n])),qty:l.qty,note:l.note};drawPick()},
+    P={id:l.id,at:+v,dish:l.dish,v:l.v,swap:l.swap,price:String(l.rate),kg:String(l.kg??''),baht:String(l.price),by:l.kg&&Math.max(1,Math.round(l.rate*l.kg))!==l.price?'baht':'kg',adds:Object.fromEntries(l.adds.map(a=>[a.id,a.n])),qty:l.qty,note:l.note};drawPick()},
   v({v}){P.v=v;P.swap=null;P.price='';drawPick()}, swap({v}){P.v=null;P.swap=v;P.price='';drawPick();$('#pprice').focus()},
-  kg({v}){P.kg=v;drawPick()},
+  kg({v}){P.kg=v;P.by='kg';drawPick()}, baht({v}){P.baht=v;P.by='baht';drawPick()},
   addn({v,n}){P.adds[v]=Math.min(9,Math.max(0,(P.adds[v]||0)+ +n));drawPick()}, qty({n}){P.qty=Math.min(99,Math.max(1,P.qty+ +n));drawPick()},
   chip({v}){const a=P.note.split(', ').filter(Boolean);P.note=(a.includes(v)?a.filter(x=>x!==v):[...a,v]).join(', ');drawPick()},
   putLine(){if(!dishOf(P.dish))return drawPick();const l=pickLine();if(!l.price)return;if(TODAY_OUT().dishes.includes(P.dish))return toast('เมนูนี้ตั้งว่าหมดอยู่');if(P.at!==undefined)L.cart.lines[P.at]=l;else L.cart.lines.push(l);dlg.close();keep();render()},
@@ -291,7 +299,7 @@ document.addEventListener('pointerover',e=>{const b=e.pointerType==='mouse'&&e.t
 document.addEventListener('submit',e=>{if(e.target.closest('#dlg'))e.preventDefault();if(e.target.id==='login'){e.preventDefault();login(e.target)}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('#dlg input:not([type=checkbox])')){e.preventDefault();dlg.querySelector('.go')?.click()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.closest('#dlg'))t.classList.remove('nil');
-  if(t.id==='q'){q=t.value;grid()}else if(t.id==='pnote')P.note=t.value;else if(t.id==='pprice'){P.price=t.value;putLabel()}else if(t.id==='pkg'){P.kg=t.value;putLabel()}else if(t.id==='cash')change();
+  if(t.id==='q'){q=t.value;grid()}else if(t.id==='pnote')P.note=t.value;else if(t.id==='pprice'){P.price=t.value;syncWeigh()}else if(t.id==='pkg'){P.kg=t.value;P.by='kg';syncWeigh()}else if(t.id==='pbaht'){P.baht=t.value;P.by='baht';syncWeigh()}else if(t.id==='cash')change();
   else if(t.id==='allergy'||t.id==='onote'){L.cart[t.id==='onote'?'note':'allergy']=t.value;keep()}});
 document.addEventListener('change',async e=>{const t=e.target,c=t.dataset.c;
   if(t.id==='table'){L.cart.table=t.value;keep();cart()}

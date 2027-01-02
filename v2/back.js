@@ -45,8 +45,8 @@ function parseBack(rows){
     for(const [k,{q=0,a}]of Object.entries(got)){if(!q&&!a)continue;
       if(!d&&!name){bad.push(`รหัส ${code} ไม่มีในเมนู และไม่ได้ใส่ชื่อ`);break}
       if(a===undefined&&!v?.price){bad.push(`${name} ${pName(k)}: ต้องใส่ยอดเงิน เพราะ${d?'แถวนี้มีหลายราคาหรือยังไม่มีราคา':'ไม่มีเมนูนี้ในแอปแล้ว'}`);continue}
-      const money=Math.round(a??q*v.price),id=d?.id||'x:'+name,o=out[k]??={items:{},ings:{},sum:0,est:0},it=o.items[id]??={n:d?.name||name,cat:d?.cat||'เมนูเก่า',q:0,kg:0,a:0};
-      if(d?.kg)it.kg=Math.round((it.kg+q)*1000)/1000;else it.q+=q;it.a+=money;up(o.ings,v?meat(v.ing):'ไม่ได้แยก',money);o.sum+=money;if(a===undefined)o.est+=money}}
+      const money=Math.round(a??q*v.price),id=d?.id||'x:'+name,o=out[k]??={items:{},ings:{},sum:0,est:0,estKg:0},it=o.items[id]??={n:d?.name||name,cat:d?.cat||'เมนูเก่า',q:0,kg:0,a:0};
+      if(d?.kg){const g=q||(v?.price?kgOf(money,v.price):0);if(!q)o.estKg+=g;it.kg=Math.round((it.kg+g)*1000)/1000}else it.q+=q;it.a+=money;up(o.ings,v?meat(v.ing):'ไม่ได้แยก',money);o.sum+=money;if(a===undefined)o.est+=money}}
   return {out,bad}}
 // ช่วงที่มียอดจากแหล่งอื่นอยู่แล้ว ถ้าบวกรวมอาจนับซ้ำ
 async function overlaps(keys){await need([...keys.map(k=>k.length===7?k+'-01':k)].sort()[0]);if(St.err)throw Error('offline');
@@ -56,16 +56,16 @@ async function importBack(f){
   if(!online)return toast('ต้องต่อเน็ตก่อนนำเข้าข้อมูล');
   let r;try{r=parseBack(await readSheet(f))}catch(e){console.warn(e);return toast('อ่านไฟล์ไม่ได้ ใช้ไฟล์ .xlsx หรือ .csv จากแบบฟอร์มของแอป')}
   const keys=Object.keys(r.out).sort();let over=[];try{if(keys.length)over=await overlaps(keys)}catch{return toast('ตรวจข้อมูลเดิมไม่ได้ ตรวจเน็ตแล้วลองใหม่')}
-  I={...r,keys,over};const sum=ks=>ks.reduce((n,k)=>n+r.out[k].sum,0),est=keys.reduce((n,k)=>n+r.out[k].est,0),same=keys.filter(k=>B.has(k)),clean=keys.filter(k=>!over.includes(k)),li=(a,n=8)=>`<ul>${a.slice(0,n).map(x=>`<li>${h(x)}</li>`).join('')}${a.length>n?`<li>และอีก ${a.length-n} รายการ</li>`:''}</ul>`;
+  I={...r,keys,over};const sum=ks=>ks.reduce((n,k)=>n+r.out[k].sum,0),est=keys.reduce((n,k)=>n+r.out[k].est,0),estKg=keys.reduce((n,k)=>n+r.out[k].estKg,0),same=keys.filter(k=>B.has(k)),clean=keys.filter(k=>!over.includes(k)),li=(a,n=8)=>`<ul>${a.slice(0,n).map(x=>`<li>${h(x)}</li>`).join('')}${a.length>n?`<li>และอีก ${a.length-n} รายการ</li>`:''}</ul>`;
   form('ตรวจก่อนนำเข้า',`${keys.length?`<p>${keys.length} ช่วง (${pName(keys[0])} ถึง ${pName(keys.at(-1))}) ยอดรวม <b class="num">${baht(sum(keys))}</b></p>`:'<p>ไม่พบตัวเลขที่นำเข้าได้</p>'}
-  ${est?`<p class="dim">ในนี้ ${baht(est)} เป็นยอดประมาณ คิดจากราคาปัจจุบัน เพราะไม่ได้ใส่ยอดเงิน</p>`:''}${same.length?`<p class="dim">${same.length} ช่วงเคยนำเข้าแล้ว จะถูกแทนที่ด้วยไฟล์นี้</p>`:''}
+  ${est?`<p class="dim">ในนี้ ${baht(est)} เป็นยอดประมาณ คิดจากราคาปัจจุบัน เพราะไม่ได้ใส่ยอดเงิน</p>`:''}${estKg?`<p class="dim">ในนี้ ${estKg.toLocaleString('th-TH',{maximumFractionDigits:2})} กก. เป็นน้ำหนักประมาณ คิดจากยอดเงินหารราคาต่อ กก. ปัจจุบัน</p>`:''}${same.length?`<p class="dim">${same.length} ช่วงเคยนำเข้าแล้ว จะถูกแทนที่ด้วยไฟล์นี้</p>`:''}
   ${r.bad.length?`<div class="need"><b class="red">${r.bad.length} จุดที่ต้องแก้ในไฟล์ก่อน</b>${li(r.bad)}</div>`:''}
   ${over.length?`<div class="need"><b class="red">${over.length} ช่วงมียอดอยู่ในระบบแล้ว อาจนับซ้ำ</b>${li(over.map(k=>`${pName(k)} (ในไฟล์ ${baht(r.out[k].sum)})`))}<p>เลือก "รวมทั้งหมด" เฉพาะเมื่อแน่ใจว่าเป็นคนละยอดกัน</p></div>`:''}`,
   r.bad.length||!keys.length?'':over.length?`<button type="button" class="bad grow" data-a="doImport" data-v="all">รวมทั้งหมด</button>${clean.length?`<button type="button" class="go grow" data-a="doImport" data-v="clean">ข้ามช่วงที่ซ้ำ</button>`:''}`:'<button type="button" class="go grow" data-a="doImport" data-v="all">นำเข้า</button>')}
 function backMenu(){
   const ks=[...B.keys()].sort().reverse(),y=new Date().getFullYear(),now=day().slice(0,7),yest=plus(day(),-1);
   form('ข้อมูลย้อนหลัง',`<h3>คีย์ทีละบิล</h3><p class="dim">สำหรับบิลที่ลืมลงไม่กี่ใบ</p><div class="row"><input id="bkday" type="date" max="${yest}" value="${yest}" aria-label="วันที่ของบิล" style="flex:1"><button type="button" class="go" data-a="backBill">เริ่มคีย์บิล</button></div>
-  <h3>นำเข้าจาก Excel</h3><p class="dim">1. ดาวน์โหลดแบบฟอร์ม 2. กรอกจำนวนที่ขายและยอดเงิน เว้นช่องที่ไม่มีได้ 3. นำเข้าไฟล์ เมนูที่เลิกขายแล้วให้เพิ่มแถวใหม่ เว้นรหัส และใส่ชื่อกับยอดเงิน</p>
+  <h3>นำเข้าจาก Excel</h3><p class="dim">1. ดาวน์โหลดแบบฟอร์ม 2. กรอกจำนวนที่ขายและยอดเงิน เว้นช่องที่ไม่มีได้ ของชั่งใส่แค่กิโลหรือแค่ยอดเงินก็ได้ 3. นำเข้าไฟล์ เมนูที่เลิกขายแล้วให้เพิ่มแถวใหม่ เว้นรหัส และใส่ชื่อกับยอดเงิน</p>
   <div class="row"><select id="bkyear" aria-label="ปีของแบบฟอร์มรายเดือน" style="flex:1">${[y,y-1,y-2].map(x=>`<option value="${x}"${x===y-1?' selected':''}>รายเดือน ปี ${x+543}</option>`).join('')}</select><button type="button" data-a="bkTpl" data-v="year">ดาวน์โหลด</button></div>
   <div class="row" style="margin-top:8px"><input id="bkmonth" type="month" max="${now}" value="${plus(now+'-01',-1).slice(0,7)}" aria-label="เดือนของแบบฟอร์มรายวัน" style="flex:1"><button type="button" data-a="bkTpl" data-v="month">รายวัน</button></div>
   <button type="button" class="go full" style="margin-top:10px" data-a="bkPick">นำเข้าไฟล์ที่กรอกแล้ว</button><input id="bkfile" type="file" accept=".xlsx,.csv" hidden>
