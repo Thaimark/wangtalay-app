@@ -72,6 +72,12 @@ const step=s=>console.log('✓',s);
     await nav(pc,'จัดการ');const [dl]=await Promise.all([pc.waitForEvent('download'),pc.click('[data-a=backup]')]),f=d+'/b.json';await dl.saveAs(f);assert.equal(JSON.parse(fs.readFileSync(f)).orders.length,4);
     await pc.locator('input[data-v=M006]').fill('11');await pc.locator('input[data-v=M006]').blur();await until(ph,()=>S.dishes[1].vs[0].price===11);
     await pc.setInputFiles('#file',f);await pc.locator('#ask button[value=ok]').click();await until(ph,()=>S.dishes[1].vs[0].price===50&&O.length===4);step('สำรองและกู้คืน');
+    // ล้างบิล: ต้องพิมพ์ยืนยัน มีไฟล์สำรอง ล้างทุกเครื่อง เมนูอยู่ และกู้คืนได้
+    await nav(ph,'ยอดขาย');await until(ph,()=>rolled===day()&&!St.busy);
+    for(const word of['ไม่','ล้าง']){const [b]=await Promise.all([pc.waitForEvent('download'),pc.click('[data-a=clearSales]')]);await b.saveAs(f);await pc.fill('#askin',word);await pc.locator('#ask button[value=ok]').click();if(word==='ไม่'){await until(pc,()=>/ยังไม่ได้ลบ/.test(document.querySelector('#toast').textContent));assert.equal(await ph.evaluate(()=>O.length),4)}}
+    for(const p of[pc,ph,tb])await until(p,()=>O.length===0&&S.dishes.length===51&&S.tables===12);await until(ph,()=>rolled==='');
+    assert.equal(await pc.evaluate(async()=>{const x=await salesDocs();return x.orders.length+x.daily.length+x.back.length}),0);assert.equal(JSON.parse(fs.readFileSync(f)).orders.length,4);
+    await pc.setInputFiles('#file',f);await pc.locator('#ask button[value=ok]').click();await until(ph,()=>O.length===4);step('ล้างบิลทุกเครื่องโดยเมนูไม่หาย และกู้คืนจากไฟล์สำรองได้');
     // PIN และเพิ่มเมนูใช้ร่วมกัน
     await pc.click('[data-a=setPin]');await pc.fill('#askin','1234');await pc.locator('#ask button[value=ok]').click();await until(ph,()=>S.pin==='1234');
     await pc.locator('[data-a=editDish]',{hasText:'เพิ่มเมนู'}).click();await pc.fill('[name=ename]','น้ำเปล่า');await pc.fill('[name=ecat]','เครื่องดื่ม');await pc.locator('.vrow input').nth(1).fill('10');await pc.keyboard.press('Enter');await until(ph,()=>S.dishes.at(-1).name==='น้ำเปล่า');step('PIN และเมนูใหม่ใช้ร่วมกันทุกเครื่อง');

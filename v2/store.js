@@ -39,7 +39,7 @@ function subscribe(ready){
   stop();got={};onReady=ready;
   const list=(n,k)=>col(n).onSnapshot(s=>{S[k]=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.ord-b.ord);got[k]=1;ok();changed()},fail);
   subs=[list('dishes','dishes'),list('addons','addons'),
-    col('meta').doc('settings').onSnapshot(d=>{if(d.exists){Object.assign(S,{tables:d.data().tables,pin:d.data().pin||''});got.set=1;ok();changed()}else if(!d.metadata.fromCache){got.done=0;ready(false)}},fail),
+    col('meta').doc('settings').onSnapshot(d=>{if(d.exists){const c=d.data().cleared||0;if(got.set&&c!==cleared)forget();cleared=c;Object.assign(S,{tables:d.data().tables,pin:d.data().pin||''});got.set=1;ok();changed()}else if(!d.metadata.fromCache){got.done=0;ready(false)}},fail),
     col('meta').doc('stock').onSnapshot(d=>{S.out=d.data()||{day:'',ings:[],dishes:[]};changed()},fail),
     col('orders').where('status','==','open').onSnapshot({includeMetadataChanges:true},s=>{
       online=!s.metadata.fromCache;pendingWrites=s.metadata.hasPendingWrites;
@@ -57,6 +57,16 @@ async function claimDevice(){
   let s='';for(let k=n;k>0;k=Math.floor((k-1)/26))s=String.fromCharCode(65+(k-1)%26)+s;
   L.dev=s;keep();
 }
+// เมื่อมีเครื่องใดล้างหรือกู้คืนข้อมูล ทุกเครื่องต้องทิ้งสรุปยอดที่จำไว้
+let cleared=0;
+const forget=()=>{rolled=from0='';D.clear();B.clear();backLoaded=false};
+const salesDocs=async()=>{const [orders,daily,back]=await Promise.all(['orders','daily','back'].map(n=>col(n).get({source:'server'})));return {orders:orders.docs,daily:daily.docs,back:back.docs}};
+// ลบเฉพาะรายการที่อ่านและสำรองไว้แล้ว บิลที่เข้ามาระหว่างยืนยันจึงไม่หายโดยไม่มีสำรอง
+async function clearSales({orders,daily,back}){
+  await col('meta').doc('stats').delete();const ds=[...orders,...daily,...back];
+  for(let i=0;i<ds.length;i+=400){const b=fs.batch();ds.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
+  await col('meta').doc('settings').update({cleared:Date.now()});forget();
+}
 // แทนเมนูทั้งชุด และเพิ่ม/ทับบิลตามรหัส บิลอื่นที่มีอยู่ไม่ถูกลบ
 async function importData({state,orders}){
   const ops=[],ids=k=>new Set(state[k].map(x=>x.id));
@@ -65,9 +75,9 @@ async function importData({state,orders}){
   orders.forEach(({id,...o})=>ops.push(b=>b.set(col('orders').doc(id),{...o,lines:toMap(o.lines)})));
   for(let i=0;i<ops.length;i+=400){const b=fs.batch();ops.slice(i,i+400).forEach(f=>f(b));await b.commit()}
   await col('meta').doc('stats').delete(); // บิลที่นำเข้าอาจเป็นวันเก่า ให้คำนวณสรุปใหม่ทั้งหมด
-  rolled=from0='';D.clear();backLoaded=false;
+  forget();
   // เขียนตัวนี้ท้ายสุด เครื่องอื่นจึงเริ่มใช้ได้เมื่อข้อมูลครบแล้วเท่านั้น
-  await col('meta').doc('settings').set({tables:state.tables,pin:state.pin||S.pin||''});
+  await col('meta').doc('settings').set({tables:state.tables,pin:state.pin||S.pin||'',cleared:Date.now()});
 }
 // อ่านข้อมูลเวอร์ชัน 1.1 ที่อยู่ในเครื่องนี้ (อ่านอย่างเดียว) คืน null ถ้าไม่มี
 const readV1=()=>new Promise(ok=>{

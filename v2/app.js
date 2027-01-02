@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2.3';
+const VERSION='2.4';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -107,7 +107,7 @@ function vManage(){
   <section><div class="row"><h2 class="grow">Add-on</h2><button data-a="editAdd">เพิ่ม add-on</button></div>${S.addons.map(a=>`<button class="line" data-a="editAdd" data-v="${h(a.id)}"><span class="grow"><b>${h(a.name)}</b><div class="dim">ใช้กับ: ${h(a.cats.join(', ')||'ยังไม่ได้เลือกหมวด')}</div></span><span class="num">+${baht(a.price)}</span></button>`).join('')}</section>
   <section><h2>ตั้งค่า</h2><div class="cards"><label class="field"><span>จำนวนโต๊ะ</span><input inputmode="numeric" data-c="tables" value="${S.tables}"></label>
   <div class="field"><span>PIN เจ้าของร้าน</span><div class="row"><button data-a="setPin">${S.pin?'เปลี่ยนหรือเอา PIN ออก':'ตั้ง PIN'}</button></div><p class="dim">ใช้เปิดหน้าจัดการเมนู กันพนักงานแก้ราคาโดยไม่ตั้งใจ</p></div>
-  <div class="field"><span>สำรองข้อมูล</span><div class="row"><button data-a="backup">สำรองเป็นไฟล์</button><button data-a="restore">กู้คืนจากไฟล์</button></div><p class="dim">เมนูทั้งหมดและบิล 90 วันล่าสุด ไม่รวมยอดจาก Excel (เก็บไฟล์ Excel ไว้เอง)</p><input id="file" type="file" accept=".json,application/json" hidden></div>
+  <div class="field"><span>สำรองข้อมูล</span><div class="row"><button data-a="backup">สำรองเป็นไฟล์</button><button data-a="restore">กู้คืนจากไฟล์</button></div><p class="dim">เมนูทั้งหมดและบิล 90 วันล่าสุด ไม่รวมยอดจาก Excel (เก็บไฟล์ Excel ไว้เอง)</p><div class="row" style="margin-top:8px"><button class="bad" data-a="clearSales">ล้างบิลและประวัติการขาย</button></div><p class="dim">สำรองไฟล์ให้ก่อน แล้วถามยืนยันอีกครั้ง เมนูและราคาไม่หาย</p><input id="file" type="file" accept=".json,application/json" hidden></div>
   <div class="field"><span>เครื่องนี้ (รหัส ${h(L.dev||'-')})</span><div class="row"><button data-a="kitchenMode">${L.kitchen?'เลิกใช้เป็นจอครัว':'ใช้เป็นจอครัว'}</button><button data-a="logout">ออกจากระบบ</button></div><p class="dim">จอครัว: ตัวหนังสือใหญ่ มีเสียงเตือน และจอไม่ดับเอง</p></div></div><p class="dim">เวอร์ชัน ${VERSION}${SPACE==='trial'?' (ข้อมูลทดลอง)':''} · ${online?'เชื่อมต่อแล้ว':'ไม่ได้เชื่อมต่อ'}</p></section>`;
 }
 
@@ -171,6 +171,8 @@ const form=(title,body,foot)=>{dlg.innerHTML=`<form method="dialog"><div class="
 /* ---------- ปุ่ม ---------- */
 const MOVED='บิลนี้เปลี่ยนจากเครื่องอื่นแล้ว ตรวจอีกครั้ง';
 const live_=(o,s='open')=>{const x=order(o);if(x?.status===s)return x;toast(MOVED);refresh()};
+function backupFile(orders){const state={v:1,dishes:S.dishes,addons:S.addons,tables:S.tables,cart:emptyCart(),out:TODAY_OUT(),seq:{day:'',n:0},backup:day()};
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'wangtalay',v:1,at:Date.now(),state,orders})],{type:'application/json'}));a.download=`วังทะเล-สำรอง-${day()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
 const A={
   async go({v}){ const own=v==='manage'||v==='stats';if(own&&S.pin&&!unlocked){const p=await ask('ใส่ PIN เจ้าของร้าน','เปิด',{input:'PIN',type:'password'});if(p===null)return;if(p!==S.pin)return toast('PIN ไม่ถูกต้อง')}
     unlocked=own; view=v; if(v==='bills')billDay=day(); render(); main.scrollTop=0; if(v==='stats'){St.at=day();backLoaded=false;goStats()} },
@@ -230,8 +232,15 @@ const A={
   async setPin(){const p=await ask('ตั้ง PIN เจ้าของร้าน','บันทึก',{text:'ใช้ตัวเลข 4-8 หลัก เว้นว่างเพื่อเอา PIN ออก ใช้ PIN เดียวกันทุกเครื่อง',input:'PIN ใหม่',type:'password'});if(p===null)return;if(p&&!/^\d{4,8}$/.test(p))return toast('PIN ต้องเป็นตัวเลข 4-8 หลัก');write(b=>b.update(col('meta').doc('settings'),{pin:p}));toast(p?'ตั้ง PIN แล้ว':'เอา PIN ออกแล้ว')},
   // shortcut: สำรองบิล 90 วัน เพราะการอ่านทุกบิลกินโควตาฟรีรายวัน ถ้าต้องการนานกว่านี้ให้แบ่งดาวน์โหลดเป็นช่วง
   async backup(){const from=day(new Date(Date.now()-90*864e5));let orders;try{orders=(await col('orders').where('day','>=',from).get({source:'server'})).docs.map(fromDoc)}catch{return toast('ต้องต่อเน็ตก่อนสำรองข้อมูล')}
-    const state={v:1,dishes:S.dishes,addons:S.addons,tables:S.tables,cart:emptyCart(),out:TODAY_OUT(),seq:{day:'',n:0},backup:day()};
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'wangtalay',v:1,at:Date.now(),state,orders})],{type:'application/json'}));a.download=`วังทะเล-สำรอง-${day()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);toast('สร้างไฟล์สำรองแล้ว ดูในโฟลเดอร์ดาวน์โหลด')},
+    backupFile(orders);toast('สร้างไฟล์สำรองแล้ว ดูในโฟลเดอร์ดาวน์โหลด')},
+  async clearSales(){
+    if(!online)return toast('ต้องต่อเน็ตก่อนล้างข้อมูลขาย');toast('กำลังเตรียมไฟล์สำรอง');
+    let x;try{x=await salesDocs()}catch(e){console.error(e);return toast('อ่านข้อมูลเดิมไม่ได้ ยังไม่ได้ลบอะไร')}
+    const os=x.orders.map(fromDoc),open=os.filter(o=>o.status==='open').length,ex=x.back.length;if(!os.length&&!ex)return toast('ไม่มีบิลหรือยอดขายให้ล้าง');
+    if(os.length)backupFile(os);
+    const w=await ask('ล้างบิลและประวัติการขายทั้งหมด?','ล้างถาวร',{text:`จะลบ ${os.length.toLocaleString('th-TH')} บิล${open?` รวมบิลที่ยังเปิดอยู่ ${open} บิล`:''}${ex?` และยอดจาก Excel ${ex} ช่วง (ไม่อยู่ในไฟล์สำรอง ต้องนำเข้าใหม่จาก Excel)`:''} ของทุกเครื่อง เมนู ราคา จำนวนโต๊ะ และ PIN ยังอยู่ ${os.length?'ตรวจว่าไฟล์สำรองดาวน์โหลดแล้ว จากนั้น':''}พิมพ์คำว่า ล้าง เพื่อยืนยัน`,input:'พิมพ์ ล้าง',bad:1});
+    if(w===null)return;if(w.trim()!=='ล้าง')return toast('พิมพ์ไม่ตรง ยังไม่ได้ลบอะไร');
+    try{await clearSales(x);past=[];toast('ล้างบิลและประวัติการขายแล้ว');refresh()}catch(e){console.error(e);toast('ล้างไม่ครบ ตรวจเน็ตแล้วกดล้างอีกครั้ง')}},
   async back(){try{await loadBack()}catch{return toast('ต้องต่อเน็ตก่อนดูข้อมูลย้อนหลัง')}backMenu()},
   backBill(){const d=$('#bkday').value;if(!d||d>=day()||d<'2015')return badField($('#bkday'),'เลือกวันที่ที่ผ่านมาแล้ว');if(L.cart.lines.length)return toast('มีออเดอร์ที่ยังไม่ส่งอยู่ ส่งหรือลบก่อน');L.cart={...emptyCart(),date:d};keep();dlg.close();view='order';unlocked=false;render()},
   async backStop(){if(L.cart.lines.length&&await ask('เลิกคีย์บิลนี้?','เลิกคีย์',{text:'รายการที่ยังไม่บันทึกจะหายไป',bad:1})===null)return;L.cart=emptyCart();keep();A.cartClose();render()},
