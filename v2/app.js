@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2.5';
+const VERSION='2.6';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -108,7 +108,7 @@ function vManage(){
   <section><h2>ตั้งค่า</h2><div class="cards"><label class="field"><span>จำนวนโต๊ะ</span><input inputmode="numeric" data-c="tables" value="${S.tables}"></label>
   <div class="field"><span>PIN เจ้าของร้าน</span><div class="row"><button data-a="setPin">${S.pin?'เปลี่ยนหรือเอา PIN ออก':'ตั้ง PIN'}</button></div><p class="dim">ใช้เปิดหน้าจัดการเมนู กันพนักงานแก้ราคาโดยไม่ตั้งใจ</p></div>
   <div class="field"><span>สำรองข้อมูล</span><div class="row"><button data-a="backup">สำรองเป็นไฟล์</button><button data-a="restore">กู้คืนจากไฟล์</button></div><p class="dim">เมนูทั้งหมดและบิล 90 วันล่าสุด ไม่รวมยอดจาก Excel (เก็บไฟล์ Excel ไว้เอง)</p><div class="row" style="margin-top:8px"><button class="bad" data-a="clearSales">ล้างบิลและประวัติการขาย</button></div><p class="dim">สำรองไฟล์ให้ก่อน แล้วถามยืนยันอีกครั้ง เมนูและราคาไม่หาย</p><input id="file" type="file" accept=".json,application/json" hidden></div>
-  <div class="field"><span>เครื่องนี้ (รหัส ${h(L.dev||'-')})</span><div class="row"><button data-a="kitchenMode">${L.kitchen?'เลิกใช้เป็นจอครัว':'ใช้เป็นจอครัว'}</button><button data-a="logout">ออกจากระบบ</button></div><p class="dim">จอครัว: ตัวหนังสือใหญ่ มีเสียงเตือน และจอไม่ดับเอง</p></div></div><p class="dim">เวอร์ชัน ${VERSION}${SPACE==='trial'?' (ข้อมูลทดลอง)':''} · ${online?'เชื่อมต่อแล้ว':'ไม่ได้เชื่อมต่อ'}</p></section>`;
+  <div class="field"><span>เครื่องนี้ (รหัส ${h(L.dev||'-')})</span><div class="row"><button data-a="kitchenMode">${L.kitchen?'เลิกใช้เป็นจอครัว':'ใช้เป็นจอครัว'}</button><button data-a="logout">ออกจากระบบ</button></div><p class="dim">จอครัว: ตัวหนังสือใหญ่ มีเสียงเตือน และจอไม่ดับเอง</p></div></div><p class="dim">เวอร์ชัน ${VERSION}${SPACE==='trial'?' (ข้อมูลทดลอง)':''} · ${online?'เชื่อมต่อแล้ว':'ไม่ได้เชื่อมต่อ'}</p><button data-a="checkUpdate">ตรวจหาเวอร์ชันใหม่</button></section>`;
 }
 
 /* ---------- กล่องโต้ตอบ ---------- */
@@ -274,6 +274,7 @@ const A={
   async useSeed(){if(await ask('เริ่มจากเมนูตั้งต้น?','เริ่มใช้เมนูตั้งต้น',{text:'เมนูที่เพิ่มเองและบิลเก่าจะไม่ถูกนำมา'})!==null)setup({state:{dishes:SEED,addons:ADDONS,tables:10},orders:[]})},
   logoutSetup(){auth.signOut().then(()=>location.reload())},
   restore(){$('#file').click()}, update(){location.reload()},
+  async checkUpdate(){toast('กำลังตรวจ');try{const r=await navigator.serviceWorker.getRegistration();await r.update();const w=r.installing||r.waiting;toast(w||bars.upd?'พบเวอร์ชันใหม่ กด "อัปเดต" ที่แถบด้านบนเมื่อขึ้น':`เป็นเวอร์ชันล่าสุดแล้ว (${VERSION})`)}catch(e){console.error(e);toast('ตรวจไม่ได้ ตรวจเน็ตแล้วลองใหม่')}},
 };
 function change(){const e=$('#cash'),n=Number(digits(e.value)),t=+e.dataset.t;$('#change').textContent=!e.value?'':!Number.isFinite(n)?'ใส่ตัวเลขเท่านั้น':n<t?`ขาดอีก ${baht(t-n)}`:`เงินทอน ${baht(n-t)}`}
 // ไฟล์สำรองมาจากภายนอก ตรวจชนิดข้อมูลก่อนเขียนทับ
@@ -321,7 +322,7 @@ async function vSetup(){const b=await readV1();
   ${b?`<button class="go full" data-a="useV1">ใช้ข้อมูลในเครื่องนี้ (${b.state.dishes.length} เมนู ${b.orders.length} บิล)</button>`:'<p class="dim">ไม่พบข้อมูลเวอร์ชัน 1.1 ในเครื่องนี้</p>'}
   <button class="full" data-a="restore">ใช้ไฟล์สำรอง</button><button class="full" data-a="useSeed">เริ่มจากเมนูตั้งต้น</button><button class="flat full" data-a="logoutSetup">ออกจากระบบ</button><input id="file" type="file" accept=".json,application/json" hidden></div>`)}
 (async()=>{
-  if(SPACE==='trial')$('header h1').insertAdjacentHTML('beforeend',' <small>ทดลอง 2.0</small>');
+  if(SPACE==='trial')$('header h1').insertAdjacentHTML('beforeend',` <small>ทดลอง ${VERSION}</small>`);
   registerSw();
   if(!FB)return plain('<div class="empty"><h2>ยังไม่ได้เชื่อมฐานข้อมูล</h2><p>ต้องใส่ค่าจาก Firebase ใน config.js ก่อน</p></div>');
   plain('<div class="empty"><h2>กำลังเชื่อมต่อ</h2></div>');
@@ -335,5 +336,5 @@ async function registerSw(){
   const sw=navigator.serviceWorker;if(!sw)return;
   const had=sw.controller?.scriptURL===new URL('sw.js',location).href; // ติดตั้งครั้งแรกไม่ต้องแจ้ง
   sw.addEventListener('controllerchange',()=>{if(had)bar('upd','<div class="row"><span class="grow">มีเวอร์ชันใหม่ ข้อมูลที่บันทึกแล้วไม่หาย</span><button class="sun" data-a="update">อัปเดต</button></div>')});
-  try{const r=await sw.register('sw.js');document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}catch(e){console.error(e)}
+  try{const r=await sw.register('sw.js');setInterval(()=>r.update().catch(()=>{}),36e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}catch(e){console.error(e)}
 }
