@@ -1,6 +1,6 @@
-// ยอดขายทุกช่วงต้องเท่ากับผลรวมบิลจริง (ใช้ Firebase Emulator เดียวกับ app.test.cjs รันต่อกัน ห้ามพร้อมกัน)
+// ยอดขายทุกช่วงต้องเท่ากับผลรวมบิลจริง (ใช้ Firebase Emulator เดียวกับ app.test.cjs แต่คนละ project จึงรันพร้อมกันได้)
 const {chromium}=require('playwright'),{spawn}=require('child_process'),assert=require('assert'),fs=require('fs'),path=require('path'),os=require('os');
-const v2=path.join(__dirname,'..'),PROJ='demo-wtl',PORT=8132,shots=process.env.SHOTS;
+const v2=path.join(__dirname,'..'),PROJ='demo-wtl-stats',PORT=8132,shots=process.env.SHOTS;
 (async()=>{
   await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJ}/databases/(default)/documents`,{method:'DELETE'});
   await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROJ}/accounts`,{method:'DELETE'});
@@ -30,25 +30,29 @@ const v2=path.join(__dirname,'..'),PROJ='demo-wtl',PORT=8132,shots=process.env.S
     const check=()=>p.evaluate(()=>{const [a,b]=range(St.k,St.at),os=ALL.filter(o=>o.day>=a&&o.day<=b),paid=os.filter(o=>o.status==='paid'),sum=paid.reduce((n,o)=>n+o.got,0),t=addUp(daysOf(a,b).map(one)),tot=o=>Object.values(o).reduce((x,y)=>x+y,0);
       // ช่วงก่อนหน้า ตัดถึงวันและชั่วโมงเดียวกัน คำนวณจากบิลตรงๆ
       const [c,e]=before(St.k,St.at),now=day()>=a&&day()<=b,cut=now?plus(c,gap(a,day())):e,pv=ALL.filter(o=>o.status==='paid'&&o.day>=c&&o.day<=e&&(!now||o.day<cut||o.day===cut&&new Date(o.at).getHours()<=new Date().getHours()||cut>e)).reduce((n,o)=>n+o.got,0);
-      return {k:St.k,a,sum,got:[t.sum,tot(t.cats),tot(t.ch),tot(t.pay),tot(t.hours),bins(St.k,St.at,t).reduce((n,x)=>n+x.v,0)],bills:[paid.length,t.bills],voids:[os.filter(o=>o.status==='void'&&o.why==='ลูกค้ากลับ').length,t.voids],prev:[pv,compare(St.k,St.at)],shown:document.querySelector('.kpi .big').textContent}});
+      return {k:St.k,a,sum,got:[t.sum,tot(t.cats),tot(t.ings),tot(t.ch),tot(t.pay),tot(t.hours),bins(St.k,St.at,t).reduce((n,x)=>n+x.v,0)],bills:[paid.length,t.bills],voids:[os.filter(o=>o.status==='void'&&o.why==='ลูกค้ากลับ').length,t.voids],prev:[pv,compare(St.k,St.at)],shown:document.querySelector('.kpi .big').textContent}});
     let seen=0;
     for(const k of['day','week','month','quarter','year'])for(const steps of[0,1,k==='year'?1:3]){
       await p.click(`[data-a=stKind][data-v=${k}]`);for(let i=0;i<steps;i++)await p.click('[data-a=stStep][data-n="-1"]');await p.waitForFunction(()=>!St.busy);
       const r=await check();for(const g of r.got)assert.equal(g,r.sum,JSON.stringify(r));assert.equal(...r.bills);assert.equal(...r.voids);assert.equal(r.prev[0],r.prev[1],JSON.stringify(r));assert.equal(r.shown,r.sum.toLocaleString('th-TH')+' ฿');seen+=r.sum>0}
     assert(seen>=10);ok('ยอดทุกช่วง (วัน สัปดาห์ เดือน ไตรมาส ปี) ตรงกับผลรวมบิล ทั้งแยกหมวด ช่องทาง วิธีจ่าย และยอดเทียบ');
     // อันดับตามความถี่ = จำนวนบิลที่มีเมนูนั้น (สั่งซ้ำในบิลเดียวนับครั้งเดียว)
-    await p.click('[data-a=stKind][data-v=month]');await p.waitForFunction(()=>!St.busy);await p.click('[data-a=stRank][data-v=c]');
+    await p.click('[data-a=stKind][data-v=month]');await p.waitForFunction(()=>!St.busy);await p.click('[data-a=stTab][data-v=menu]');await p.click('[data-a=stRank][data-v=c]');
     const rk=await p.evaluate(()=>{const [a,b]=range(St.k,St.at),m={};for(const o of ALL.filter(o=>o.status==='paid'&&o.day>=a&&o.day<=b)){const met=new Set();for(const l of o.lines)if(!l.void){const x=m[l.dish]??={c:0,a:0};x.a+=each(l)*l.qty;if(!met.has(l.dish)){met.add(l.dish);x.c++}}}
       return {want:Object.entries(m).sort((x,y)=>y[1].c-x[1].c||y[1].a-x[1].a).slice(0,10).map(([,x])=>x.c+' บิล'),got:[...document.querySelectorAll('.rank b')].map(e=>e.textContent)}});assert.deepEqual(rk.got,rk.want);if(shots)await p.screenshot({path:shots+'/st-rank.png',fullPage:true});
     await p.click('[data-a=stRank][data-v=a]');assert.match(await p.locator('.rank b').first().innerText(),/฿/);ok('อันดับขายดีทั้งตามยอดเงินและความถี่');
+    // สั่งคู่กัน = จำนวนบิลที่มีทั้งสองเมนู
+    assert(await p.evaluate(()=>{const [a,b]=range(St.k,St.at),m={};for(const o of ALL.filter(o=>o.status==='paid'&&o.day>=a&&o.day<=b)){const s=[...new Set(o.lines.filter(l=>!l.void).map(l=>l.dish))].sort();s.forEach((x,i)=>s.slice(i+1).forEach(y=>m[x+'|'+y]=(m[x+'|'+y]||0)+1))}
+      const t=pool(a,b).pairs;return Object.keys(m).length>5&&Object.keys(m).length===Object.keys(t).length&&Object.keys(m).every(k=>m[k]===t[k])}));ok('สั่งคู่กันตรงกับบิล');
+    await p.click('[data-a=stTab][data-v=sum]');
     // สรุปรูปแบบเก่า (ก่อนมีความถี่) ต้องถูกคำนวณใหม่เอง
     await p.evaluate(async()=>{await col('meta').doc('stats').set({upto:plus(day(),-1)});await col('daily').doc('2026-09-01').set({...blank('2026-09-01'),sum:1});rolled=from0='';D.clear();await need('2026-08-01')});
     assert.equal(await p.evaluate(()=>one('2026-09-01').sum),await p.evaluate(()=>ALL.filter(o=>o.status==='paid'&&o.day==='2026-09-01').reduce((n,o)=>n+o.got,0)));ok('คำนวณสรุปเก่าใหม่เอง');
     // เปิดครั้งถัดไปไม่อ่านบิลทั้งหมดใหม่
     const reads=await p.evaluate(async()=>{const q=firebase.firestore.Query.prototype,g=q.get;let n=0;q.get=async function(...a){const s=await g.apply(this,a);n+=s.size;return s};rolled=from0='';D.clear();await need(before('year',day())[0]);q.get=g;return [n,ALL.length]});
     assert(reads[0]<460,'อ่านมากไป '+reads);ok(`ดูทั้งปีอ่าน ${reads[0]} เอกสาร แทน ${reads[1]} บิล`);
-    await p.click('[data-a=stKind][data-v=month]');await p.waitForFunction(()=>!St.busy);await p.locator('.bars button').nth(4).click();assert.match(await p.locator('#tip').innerText(),/฿/);if(shots)await p.screenshot({path:shots+'/st-month.png',fullPage:true});
-    await p.click('[data-a=stBy][data-v=ch]');assert.match(await p.locator('.two').innerText(),/ทานที่ร้าน[\s\S]*กลับบ้าน|กลับบ้าน[\s\S]*ทานที่ร้าน/);
+    await p.click('[data-a=stKind][data-v=month]');await p.waitForFunction(()=>!St.busy);await p.locator('.bars button').nth(4).click();assert.match(await p.locator('.tip').innerText(),/฿/);if(shots)await p.screenshot({path:shots+'/st-month.png',fullPage:true});
+    await p.click('[data-a=stBy][data-v=ch]');assert.match(await p.locator('.cols').innerText(),/ทานที่ร้าน[\s\S]*กลับบ้าน|กลับบ้าน[\s\S]*ทานที่ร้าน/);
     const [dl]=await Promise.all([p.waitForEvent('download'),p.click('[data-a=stCsv]')]);await dl.saveAs(d+'/x.csv');const t=fs.readFileSync(d+'/x.csv','utf8').split('\r\n');assert(t[0].startsWith('\ufeffวันที่,ยอดขาย'));assert.equal(Number(t.find(l=>l.startsWith('รวม')).split(',')[1]),await p.evaluate(()=>addUp(daysOf(...range('month',day())).map(one)).sum));
     assert.deepEqual(await p.evaluate(()=>['=1+1','-5','@x','a,b'].map(cell)),["'=1+1",'-5',"'@x",'"a,b"']);ok('ดาวน์โหลด Excel');
     // ปิดบิลเงินสดแล้วยอดวันนี้ขึ้นทันที
@@ -63,7 +67,7 @@ const v2=path.join(__dirname,'..'),PROJ='demo-wtl',PORT=8132,shots=process.env.S
     await p.evaluate(()=>{rolled=from0='';D.clear()});await c.setOffline(true);await p.click('[data-a=stKind][data-v=year]');await p.waitForFunction(()=>/ต้องต่อเน็ต/.test(St.err),null,{timeout:15000});await c.setOffline(false);ok('ไม่มีเน็ตแล้วแจ้งเตือน');
     await p.waitForFunction(()=>online,null,{timeout:20000});await p.click('[data-a=stKind][data-v=month]');await p.waitForFunction(()=>!St.busy&&!St.err);
     await p.setViewportSize({width:360,height:760});await p.evaluate(()=>{refresh();main.scrollTop=0});
-    for(const k of['day','month','year']){await p.click(`[data-a=stKind][data-v=${k}]`);await p.waitForFunction(()=>!St.busy);assert(await p.evaluate(()=>main.scrollWidth<=main.clientWidth&&main.getBoundingClientRect().bottom<=document.querySelector('#nav').getBoundingClientRect().top+1&&document.querySelector('#nav').scrollWidth<=innerWidth),'ล้นจอ '+k)}
+    for(const k of['day','month','year'])for(const tab of['menu','time','cut','sum']){await p.click(`[data-a=stKind][data-v=${k}]`);await p.click(`[data-a=stTab][data-v=${tab}]`);await p.waitForFunction(()=>!St.busy);assert(await p.evaluate(()=>main.scrollWidth<=main.clientWidth&&main.getBoundingClientRect().bottom<=document.querySelector('#nav').getBoundingClientRect().top+1&&document.querySelector('#nav').scrollWidth<=innerWidth),'ล้นจอ '+k+tab)}
     if(shots){await p.evaluate(()=>document.querySelector('#toast').hidePopover());await p.screenshot({path:shots+'/st-m1.png'});await p.evaluate(()=>main.scrollTop=520);await p.emulateMedia({colorScheme:'dark'});await p.screenshot({path:shots+'/st-m2.png'})}
     assert.deepEqual(errs,[]);console.log('ผ่านทั้งหมด');
   }catch(e){console.error(errs);throw e}finally{await br.close();srv.kill();fs.rmSync(d,{recursive:true})}

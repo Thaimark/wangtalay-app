@@ -34,3 +34,5 @@
 - `v2/config.js` ค่าเชื่อมต่อจาก Firebase (ไม่ใช่ความลับ)
 - `v2/firestore.rules` กฎสิทธิ์ ต้องเปลี่ยน `SHOP_UID` เป็น UID ของบัญชีร้าน แล้ววางใน Firebase Console **ห้ามใช้ `request.auth != null` อย่างเดียว** เพราะคนอื่นสมัครบัญชีเองได้
 - แก้ไฟล์แล้วต้องเปลี่ยน `HASH` ใน `v2/sw.js` ตามที่ `v2/test/app.test.cjs` บอก
+- หน้ายอดขาย: `v2/stats.js` (สรุปรายวัน `daily/`), `v2/insight.js` (แนวโน้ม สั่งคู่กัน คัดเมนู), `v2/back.js` (ข้อมูลย้อนหลัง `back/` จาก Excel และคีย์บิลย้อนหลัง) ถ้าเปลี่ยนรูปแบบสรุปให้เพิ่ม `SUMV`
+- ทดสอบ: เปิด Firebase Emulator แล้วรัน `v2/test/app.test.cjs`, `stats.test.cjs`, `back.test.cjs` พร้อมกันได้ **ห้ามนำไฟล์ยอดขายจริงขึ้น repo นี้** เพราะเป็นสาธารณะ

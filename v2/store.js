@@ -4,6 +4,7 @@
 const SPACE=location.pathname.includes('/v2/')?'trial':'live';
 const day=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+// cart.date มีค่าเฉพาะตอนคีย์บิลย้อนหลัง
 const emptyCart=()=>({table:'',note:'',allergy:'',lines:[]});
 let S={dishes:[],addons:[],tables:10,pin:'',out:{day:'',ings:[],dishes:[]}}, O=[], online=false, pendingWrites=false;
 
@@ -64,7 +65,7 @@ async function importData({state,orders}){
   orders.forEach(({id,...o})=>ops.push(b=>b.set(col('orders').doc(id),{...o,lines:toMap(o.lines)})));
   for(let i=0;i<ops.length;i+=400){const b=fs.batch();ops.slice(i,i+400).forEach(f=>f(b));await b.commit()}
   await col('meta').doc('stats').delete(); // บิลที่นำเข้าอาจเป็นวันเก่า ให้คำนวณสรุปใหม่ทั้งหมด
-  rolled=from0='';D.clear();
+  rolled=from0='';D.clear();backLoaded=false;
   // เขียนตัวนี้ท้ายสุด เครื่องอื่นจึงเริ่มใช้ได้เมื่อข้อมูลครบแล้วเท่านั้น
   await col('meta').doc('settings').set({tables:state.tables,pin:state.pin||S.pin||''});
 }
