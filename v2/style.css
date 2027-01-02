@@ -93,6 +93,8 @@ details.grp{border-top:1px solid var(--line)}details.grp summary{min-height:48px
 dialog ul{margin:6px 0;padding-left:20px}
 .weigh{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.weigh .field{margin:0}.need>p{margin:0 0 6px}
 .done{margin-top:28px}.done .line{align-items:center}
+.field #change{font-size:22px;min-height:28px}.field label{font-weight:600}
+.off{color:var(--link);font-size:14px}
 .gate{max-width:420px;margin:6vh auto;display:flex;flex-direction:column;gap:10px}.gate .field{margin:4px 0}.gate h2{font-size:28px}
 header small{font-size:14px;background:var(--sun);color:#0c2238;border-radius:8px;padding:2px 8px;vertical-align:middle}
 #warn>div+div{margin-top:8px}

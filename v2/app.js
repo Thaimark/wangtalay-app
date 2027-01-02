@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='2.9';
+const VERSION='2.10';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dlg');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const baht=n=>Number(n).toLocaleString('th-TH')+' ฿';
@@ -107,7 +107,7 @@ function vBills(){
   <div class="row"><button data-a="more" data-o="${h(o.id)}">สั่งเพิ่ม</button>${opens(o.table)[0]&&opens(o.table)[0]!==o?`<button class="sun" data-a="merge" data-o="${h(o.id)}">รวมกับบิล ${no(opens(o.table)[0])}</button>`:''}<button class="bad" data-a="voidBill" data-o="${h(o.id)}">ยกเลิกบิล</button><button class="go grow" data-a="pay" data-o="${h(o.id)}">คิดเงิน</button></div></article>`).join('')}</div>`:'<p class="dim">ไม่มีบิลค้าง</p>'}</section>
   <section><div class="row"><h2 class="grow">บิลที่ปิดแล้ว</h2><input id="billday" type="date" aria-label="เลือกวันที่" value="${billDay}" max="${day()}" style="width:170px"></div>
   <p>รับเงินแล้ว ${paid.length} บิล รวม <b class="num">${baht(paid.reduce((s,o)=>s+due(o),0))}</b></p>
-  ${list.map(o=>`<div class="line${o.status==='void'?' void':''}"><span class="q">${no(o)}</span><span class="grow">${h(o.table)}${o.name?' · '+h(o.name):''} <span class="dim">${o.status==='void'?'ยกเลิก'+(o.why?': '+h(o.why):''):(o.back?'คีย์ย้อนหลัง':'ปิดบิล '+time(o.paidAt))+(PAY[o.pay]?' · '+PAY[o.pay]:'')}</span>${o.status==='paid'&&!o.back&&total(o.lines)!==due(o)?`<div class="note">มีรายการเปลี่ยนหลังปิดบิล ยอดตอนนี้ ${baht(total(o.lines))} กด "เปิดใหม่" เพื่อคิดเงินอีกครั้ง</div>`:''}<div class="dim">${o.lines.filter(l=>!l.void).map(l=>h(l.name)+(l.qty>1?' ×'+l.qty:'')).join(', ')}</div></span><span class="num">${baht(due(o))}</span>${o.back?`<button class="flat bad" data-a="backDel" data-o="${h(o.id)}">ลบ</button>`:''}${billDay===day()?`<button class="flat" data-a="reopen" data-o="${h(o.id)}">เปิดใหม่</button>`:''}</div>`).join('')}</section>`;
+  ${list.map(o=>`<div class="line${o.status==='void'?' void':''}"><span class="q">${no(o)}</span><span class="grow">${h(o.table)}${o.name?' · '+h(o.name):''} <span class="dim">${o.status==='void'?'ยกเลิก'+(o.why?': '+h(o.why):''):(o.back?'คีย์ย้อนหลัง':'ปิดบิล '+time(o.paidAt))+(PAY[o.pay]?' · '+PAY[o.pay]:'')}</span>${o.disc&&o.status==='paid'?`<div class="off"><b>ลด ${baht(o.disc.n)}</b>${o.disc.mode==='pct'?` (${h(o.disc.v)}%${o.disc.fresh?' รวมทะเลสด':''})`:''} จาก ${baht(due(o)+o.disc.n)}${o.disc.why?' · '+h(o.disc.why):''}</div>`:''}${o.status==='paid'&&!o.back&&total(o.lines)-(o.disc?.n||0)!==due(o)?`<div class="note">มีรายการเปลี่ยนหลังปิดบิล ยอดตอนนี้ ${baht(total(o.lines))} กด "เปิดใหม่" เพื่อคิดเงินอีกครั้ง</div>`:''}<div class="dim">${o.lines.filter(l=>!l.void).map(l=>h(l.name)+(l.qty>1?' ×'+l.qty:'')).join(', ')}</div></span><span class="num">${baht(due(o))}</span>${o.back?`<button class="flat bad" data-a="backDel" data-o="${h(o.id)}">ลบ</button>`:''}${billDay===day()?`<button class="flat" data-a="reopen" data-o="${h(o.id)}">เปิดใหม่</button>`:''}</div>`).join('')}</section>`;
 }
 function vManage(){
   const cats=[...new Set(S.dishes.map(d=>d.cat))], miss=S.dishes.flatMap(d=>d.vs).filter(v=>v.price===null).length;
@@ -163,6 +163,28 @@ function drawPick(){
   putLabel(); dlg.querySelector('.body').scrollTop=top; if(!dlg.open)dlg.showModal();
 }
 function putLabel(){const l=(P.v||P.swap)&&pickLine(),b=$('#put');b.disabled=!l?.price;b.textContent=!l?'เลือกเนื้อสัตว์หรือขนาดก่อน':!l.rate?'ใส่ราคาก่อน':!l.price?'ใส่น้ำหนักหรือยอดเงินก่อน':`${P.at!==undefined?'บันทึก':'เพิ่ม'} · ${baht(each(l)*l.qty)}`}
+/* ---------- คิดเงินและส่วนลด ---------- */
+let T=null; // บิลที่กำลังคิดเงิน {o,mode:''|'baht'|'pct',val,fresh,why,sum}
+const isFresh=l=>(l.cat||dishOf(l.dish)?.cat)===FRESH;
+// % ไม่คิดกับทะเลสดเว้นแต่ติ๊กรวม ส่วนลดเป็นบาทหักจากทั้งบิล ปัดเป็นบาทเต็ม
+function payOf(x){
+  const sum=total(x.lines),fresh=total(x.lines.filter(isFresh)),v=readPrice(T.val),base=T.fresh?sum:sum-fresh,r={sum,fresh,base,v,off:0,key:sum+'/'+fresh,err:''};
+  if(T.mode==='baht'){if(!v)r.err='ใส่จำนวนเงินที่ลดเป็นบาทเต็ม';else if(v>sum)r.err='ลดเกินยอดบิลไม่ได้';else r.off=v}
+  else if(T.mode==='pct'){if(!v||v>100)r.err='ใส่ส่วนลด 1–100 %';else if(!base)r.err='บิลนี้มีแต่ทะเลสด ถ้าจะลดให้ติ๊ก "รวมทะเลสด"';else r.off=Math.round(base*v/100)}
+  r.due=sum-r.off;return r}
+function drawPay(){const x=order(T.o),r=payOf(x),cash=$('#cash')?.value||'';T.sum=r.key;
+  form(`คิดเงิน ${h(who(x))}`,`<div class="total" style="margin-top:12px"><span>ยอดรวม</span><b class="num">${baht(r.sum)}</b></div>
+  <div class="row"><span class="grow">ส่วนลด</span><div class="pills">${[['baht','บาท'],['pct','%']].map(([k,n])=>`<button type="button" data-a="disc" data-v="${k}" class="${T.mode===k?'on':''}" aria-pressed="${T.mode===k}">ลดเป็น ${n}</button>`).join('')}</div></div>
+  ${T.mode?`<div class="need"><label class="field"><span>${T.mode==='pct'?'ลดกี่ %':'ลดกี่บาท'}</span><input id="dval" inputmode="numeric" autocomplete="off" value="${h(T.val)}"></label><div class="pills" style="margin-top:8px">${(T.mode==='pct'?[5,10,15,20]:[10,20,50,100]).map(n=>`<button type="button" data-a="dval" data-v="${n}">${n}${T.mode==='pct'?'%':' ฿'}</button>`).join('')}</div>
+  ${T.mode==='pct'&&r.fresh?`<label class="row" style="min-height:44px;margin-top:6px"><input type="checkbox" id="dfresh"${T.fresh?' checked':''}>รวมทะเลสด (${baht(r.fresh)})</label>`:''}
+  <label class="field"><span>เหตุผล (ไม่ใส่ก็ได้)</span><input id="dwhy" maxlength="60" autocomplete="off" placeholder="เช่น ลูกค้าประจำ" value="${h(T.why)}"></label></div>`:''}
+  <p id="doff" role="status"></p><div class="total"><span>ต้องจ่าย</span><span class="big num" id="due"></span></div>
+  <div class="field"><div class="row"><label for="cash" class="grow">รับเงินสด (ไม่ใส่ก็ได้ถ้าโอน)</label><b class="big num" id="change" role="status"></b></div><input id="cash" inputmode="numeric" value="${h(cash)}"></div><div class="pills" id="notes" style="margin-top:8px"></div>`,
+  `<button type="button" class="go grow" data-a="paid" data-v="cash" data-o="${h(x.id)}">เงินสด</button><button type="button" class="sun grow" data-a="paid" data-v="transfer" data-o="${h(x.id)}">โอน / พร้อมเพย์</button>`);syncPay()}
+function syncPay(){const x=order(T.o);if(!x)return;const r=payOf(x),bad=r.err&&T.val;
+  $('#doff').className=bad?'red':'';$('#doff').textContent=bad?r.err:r.off?`ส่วนลด${T.mode==='pct'?` ${r.v}%${r.fresh?T.fresh?' รวมทะเลสด':` ของ ${baht(r.base)} ไม่รวมทะเลสด`:''}`:''} −${baht(r.off)}`:'';
+  $('#due').textContent=baht(r.due);$('#cash').dataset.t=r.due;$('#notes').innerHTML=[100,500,1000].filter(n=>n>=r.due).map(n=>`<button type="button" data-a="cash" data-v="${n}">${n}</button>`).join('');
+  dlg.querySelectorAll('[data-a=paid]').forEach(b=>b.disabled=!!r.err);change()}
 let E=null; // เมนูที่กำลังแก้
 function syncE(){const f=dlg.querySelector('form');E.name=f.ename.value.trim();E.en=f.een.value.trim();E.cat=f.ecat.value.trim();E.kg=f.ekg.checked;
   f.querySelectorAll('.vrow').forEach((r,i)=>{const [a,b]=r.querySelectorAll('input');Object.assign(E.vs[i],{label:a.value.trim(),raw:b.value,ing:r.querySelector('select').value})});
@@ -228,12 +250,14 @@ const A={
   merge({o}){const x=live_(o),t=x&&opens(x.table)[0];if(!t||t===x)return;
     const f=Object.fromEntries(x.lines.map(l=>['lines.'+l.id,l]));Object.entries(x.notes).forEach(([b,n])=>f['notes.'+b]=t.notes[b]?t.notes[b]+', '+n:n);Object.entries(x.undo||{}).forEach(([b,u])=>f['undo.'+b]=u);if(x.allergy)f.allergy=[t.allergy,x.allergy].filter(Boolean).join(', ');
     write(b=>{b.update(col('orders').doc(t.id),f);b.update(col('orders').doc(o),{status:'void',why:`รวมกับบิล #${t.dev||''}${t.no}`})});toast('รวมบิล '+x.table+' แล้ว')},
-  pay({o}){const x=live_(o);if(!x)return;const t=total(x.lines);form(`คิดเงิน ${h(who(x))}`,`<div class="total" style="margin-top:12px"><span>ยอดรวม</span><span class="big num">${baht(t)}</span></div><label class="field"><span>รับเงินสด (ไม่ใส่ก็ได้ถ้าโอน)</span><input id="cash" inputmode="numeric" data-t="${t}"></label><div class="pills">${[100,500,1000].filter(n=>n>=t).map(n=>`<button type="button" data-a="cash" data-v="${n}">${n}</button>`).join('')}</div><p class="big num" id="change" style="font-size:24px"></p>`,`<button type="button" class="go grow" data-a="paid" data-v="cash" data-o="${h(x.id)}">เงินสด</button><button type="button" class="sun grow" data-a="paid" data-v="transfer" data-o="${h(x.id)}">โอน / พร้อมเพย์</button>`)},
+  pay({o}){const x=live_(o);if(!x)return;T={o,mode:'',val:'',fresh:false,why:''};drawPay()},
   cash({v}){$('#cash').value=v;change()},
-  paid({o,v}){const x=order(o),t=+$('#cash').dataset.t;dlg.close();if(!live_(o))return;
-    if(total(x.lines)!==t){A.pay({o});return toast('ยอดเปลี่ยนเพราะมีการแก้บิลจากเครื่องอื่น ตรวจยอดใหม่ก่อนรับเงิน')}
-    patchOrder(o,{status:'paid',paidAt:Date.now(),got:t,pay:v});toast(`ปิดบิล ${x.table===AWAY?who(x):x.table} แล้ว (${PAY[v]})`,()=>A.reopen({o}))},
-  reopen({o}){patchOrder(o,{status:'open',paidAt:DEL(),why:DEL(),got:DEL(),pay:DEL()})},
+  disc({v}){T.mode=T.mode===v?'':v;T.val='';drawPay();if(T.mode)$('#dval').focus()}, dval({v}){T.val=v;$('#dval').value=v;syncPay()},
+  paid({o,v}){const x=order(o),was=T.sum;if(!live_(o))return dlg.close();const r=payOf(x);
+    if(r.key!==was){drawPay();return toast('ยอดเปลี่ยนเพราะมีการแก้บิลจากเครื่องอื่น ตรวจยอดใหม่ก่อนรับเงิน')}
+    if(r.err)return toast(r.err);dlg.close();
+    patchOrder(o,{status:'paid',paidAt:Date.now(),got:r.due,pay:v,...(r.off?{disc:{n:r.off,mode:T.mode,v:r.v,fresh:T.fresh,why:T.why.trim()}}:{})});toast(`ปิดบิล ${x.table===AWAY?who(x):x.table} แล้ว (${PAY[v]})`,()=>A.reopen({o}))},
+  reopen({o}){patchOrder(o,{status:'open',paidAt:DEL(),why:DEL(),got:DEL(),pay:DEL(),disc:DEL()})},
   editDish({v}){E=v?structuredClone(dishOf(v)):{isNew:1,id:uid(),name:'',en:'',cat:S.dishes[0]?.cat||'ข้าว',kg:false,vs:[{id:uid(),label:'',price:null,ing:'',hist:[]}],swap:[]};drawEdit()},
   addV(){syncE();E.vs.push({id:uid(),label:'',price:null,ing:'',hist:[]});drawEdit()}, delV({v}){syncE();E.vs.splice(v,1);drawEdit()},
   async saveDish(){syncE();const ps=E.vs.map(v=>readPrice(v.raw));
@@ -297,7 +321,7 @@ function validBackup(b){
   return b?.app==='wangtalay'&&b.v===1&&s&&num(s.tables,s.seq?.n)&&str(s.backup,s.seq?.day,s.out?.day,s.cart?.table,s.cart?.note,s.cart?.allergy)&&arr(s.out.ings)&&arr(s.out.dishes)&&arr(s.cart.lines)&&s.cart.lines.every(line)
   &&arr(s.dishes)&&s.dishes.every(d=>d&&str(d.id,d.name,d.en,d.cat)&&(d.off===undefined||/^\d{4}-\d\d-\d\d$/.test(d.off))&&(d.at===undefined||num(d.at))&&arr(d.swap)&&arr(d.vs)&&d.vs.length&&d.vs.every(v=>v&&str(v.id,v.label,v.ing)&&(v.price===null||num(v.price))&&arr(v.hist)&&v.hist.every(x=>x&&num(x.at)&&[x.from,x.to].every(p=>p===null||num(p)))))
   &&arr(s.addons)&&s.addons.every(a=>a&&str(a.id,a.name)&&num(a.price)&&arr(a.cats))
-  &&arr(b.orders)&&b.orders.every(o=>o&&str(o.id,o.day,o.table,o.allergy)&&['open','paid','void'].includes(o.status)&&num(o.no,o.at)&&(o.dev===undefined||str(o.dev))&&(o.name===undefined||str(o.name))&&o.notes&&typeof o.notes==='object'&&arr(o.lines)&&o.lines.every(l=>line(l)&&num(l.b)&&[0,1,2].includes(l.st)));
+  &&arr(b.orders)&&b.orders.every(o=>o&&str(o.id,o.day,o.table,o.allergy)&&['open','paid','void'].includes(o.status)&&num(o.no,o.at)&&(o.dev===undefined||str(o.dev))&&(o.name===undefined||str(o.name))&&(o.disc===undefined||o.disc&&num(o.disc.n,o.disc.v)&&str(o.disc.mode,o.disc.why))&&o.notes&&typeof o.notes==='object'&&arr(o.lines)&&o.lines.every(l=>line(l)&&num(l.b)&&[0,1,2].includes(l.st)));
 }
 async function restoreFile(f){
   let b;try{b=JSON.parse(await f.text())}catch{}
@@ -313,11 +337,12 @@ document.addEventListener('pointerover',e=>{const b=e.pointerType==='mouse'&&e.t
 document.addEventListener('submit',e=>{if(e.target.closest('#dlg'))e.preventDefault();if(e.target.id==='login'){e.preventDefault();login(e.target)}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('#dlg input:not([type=checkbox])')){e.preventDefault();dlg.querySelector('.go')?.click()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.closest('#dlg'))t.classList.remove('nil');
-  if(t.id==='q'){q=t.value;grid()}else if(t.id==='pnote')P.note=t.value;else if(t.id==='pprice'){P.price=t.value;syncWeigh()}else if(t.id==='pkg'){P.kg=t.value;P.by='kg';syncWeigh()}else if(t.id==='pbaht'){P.baht=t.value;P.by='baht';syncWeigh()}else if(t.id==='cash')change();
+  if(t.id==='q'){q=t.value;grid()}else if(t.id==='pnote')P.note=t.value;else if(t.id==='pprice'){P.price=t.value;syncWeigh()}else if(t.id==='pkg'){P.kg=t.value;P.by='kg';syncWeigh()}else if(t.id==='pbaht'){P.baht=t.value;P.by='baht';syncWeigh()}else if(t.id==='cash')change();else if(t.id==='dval'){T.val=t.value;syncPay()}else if(t.id==='dwhy')T.why=t.value;
   else if(t.id==='cname'){L.cart.name=t.value;keep();nameHint()}
   else if(t.id==='allergy'||t.id==='onote'){L.cart[t.id==='onote'?'note':'allergy']=t.value;keep()}});
 document.addEventListener('change',async e=>{const t=e.target,c=t.dataset.c;
-  if(t.id==='table'){const x=t.value[0]==='#'&&order(t.value.slice(1));L.cart.table=x?x.table:t.value;if(x)L.cart.bill=x.id;else delete L.cart.bill;keep();cart()}
+  if(t.id==='dfresh'){T.fresh=t.checked;syncPay()}
+  else if(t.id==='table'){const x=t.value[0]==='#'&&order(t.value.slice(1));L.cart.table=x?x.table:t.value;if(x)L.cart.bill=x.id;else delete L.cart.bill;keep();cart()}
   else if(t.id==='billday'){billDay=t.value||day();past=billDay===day()?[]:await pastDay(billDay);render()}
   else if(t.id==='file'&&t.files[0]){const f=t.files[0];t.value='';restoreFile(f)}
   else if(c==='price'){const {id,...d}=structuredClone(dishOf(t.dataset.d)||{}),v=d.vs?.find(v=>v.id===t.dataset.v),p=readPrice(t.value);if(!v)return toast('เมนูนี้เปลี่ยนจากเครื่องอื่นแล้ว เปิดหน้านี้ใหม่');if(p===undefined){t.value=v.price??'';return toast('ราคาต้องเป็นจำนวนเต็มมากกว่า 0 ราคาเดิมไม่เปลี่ยน')}

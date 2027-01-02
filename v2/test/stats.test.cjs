@@ -22,7 +22,7 @@ const v2=path.join(__dirname,'..'),PROJ='demo-wtl-stats',PORT=8132,shots=process
       for(let i=420;i>=0;i--){const dd=plus(day(),-i),n=i%17===3?0:1+rnd(3);
         for(let j=0;j<n;j++){const at=toDate(dd).getTime()+(10+rnd(i?12:5))*36e5,ls=Array.from({length:1+rnd(3)},(_,x)=>{const s=SEED[rnd(SEED.length)],v=s.vs[0],kg=s.kg?(1+rnd(8))/4:null,rate=v.price||50;return {id:uid()+x,dish:s.id,v:v.id,swap:null,name:s.name,rate,kg,price:kg?Math.round(rate*kg):rate,adds:rnd(4)?[]:[{id:'A1',name:'พิเศษ',price:10,n:1}],qty:kg?1:1+rnd(2),note:'',b:at,i:x,st:2,...(rnd(9)?{}:{void:true}),...(rnd(2)?{cat:s.cat}:{})}});
           const k=rnd(20),o={id:'o'+i+'x'+j,dev:'A',no:j+1,day:dd,at,table:rnd(3)?'โต๊ะ '+(1+rnd(9)):'กลับบ้าน',allergy:'',notes:{},lines:ls,status:'paid',paidAt:at+18e5,got:total(ls),pay:['cash','transfer'][rnd(2)]};
-          if(k===0){o.status='void';o.why='ลูกค้ากลับ';delete o.got}if(k===1){o.status='void';o.why='รวมกับบิล #A1';delete o.got}if(k===2)delete o.pay;if(k===3)o.got+=25;
+          if(k===0){o.status='void';o.why='ลูกค้ากลับ';delete o.got}if(k===1){o.status='void';o.why='รวมกับบิล #A1';delete o.got}if(k===2)delete o.pay;if(k===3)o.got+=25;if(k===4&&o.got>20){o.got-=20;o.disc={n:20,mode:'baht',v:20,fresh:false,why:''}}
           orders.push(o)}}
       self.ALL=orders;await importData({state:{dishes:SEED.map(x=>({...x})),addons:ADDONS,tables:10},orders})});
     await p.waitForSelector('.dish');const ok=s=>console.log('✓',s);
@@ -30,11 +30,11 @@ const v2=path.join(__dirname,'..'),PROJ='demo-wtl-stats',PORT=8132,shots=process
     const check=()=>p.evaluate(()=>{const [a,b]=range(St.k,St.at),os=ALL.filter(o=>o.day>=a&&o.day<=b),paid=os.filter(o=>o.status==='paid'),sum=paid.reduce((n,o)=>n+o.got,0),t=addUp(daysOf(a,b).map(one)),tot=o=>Object.values(o).reduce((x,y)=>x+y,0);
       // ช่วงก่อนหน้า ตัดถึงวันและชั่วโมงเดียวกัน คำนวณจากบิลตรงๆ
       const [c,e]=before(St.k,St.at),now=day()>=a&&day()<=b,cut=now?plus(c,gap(a,day())):e,pv=ALL.filter(o=>o.status==='paid'&&o.day>=c&&o.day<=e&&(!now||o.day<cut||o.day===cut&&new Date(o.at).getHours()<=new Date().getHours()||cut>e)).reduce((n,o)=>n+o.got,0);
-      return {k:St.k,a,sum,got:[t.sum,tot(t.cats),tot(t.ings),tot(t.ch),tot(t.pay),tot(t.hours),bins(St.k,St.at,t).reduce((n,x)=>n+x.v,0)],bills:[paid.length,t.bills],voids:[os.filter(o=>o.status==='void'&&o.why==='ลูกค้ากลับ').length,t.voids],prev:[pv,compare(St.k,St.at)],shown:document.querySelector('.kpi .big').textContent}});
+      return {disc:[paid.reduce((n,o)=>n+(o.disc?.n||0),0),t.disc],k:St.k,a,sum,got:[t.sum,tot(t.cats),tot(t.ings),tot(t.ch),tot(t.pay),tot(t.hours),bins(St.k,St.at,t).reduce((n,x)=>n+x.v,0)],bills:[paid.length,t.bills],voids:[os.filter(o=>o.status==='void'&&o.why==='ลูกค้ากลับ').length,t.voids],prev:[pv,compare(St.k,St.at)],shown:document.querySelector('.kpi .big').textContent}});
     let seen=0;
     for(const k of['day','week','month','quarter','year'])for(const steps of[0,1,k==='year'?1:3]){
       await p.click(`[data-a=stKind][data-v=${k}]`);for(let i=0;i<steps;i++)await p.click('[data-a=stStep][data-n="-1"]');await p.waitForFunction(()=>!St.busy);
-      const r=await check();for(const g of r.got)assert.equal(g,r.sum,JSON.stringify(r));assert.equal(...r.bills);assert.equal(...r.voids);assert.equal(r.prev[0],r.prev[1],JSON.stringify(r));assert.equal(r.shown,r.sum.toLocaleString('th-TH')+' ฿');seen+=r.sum>0}
+      const r=await check();for(const g of r.got)assert.equal(g,r.sum,JSON.stringify(r));assert.equal(...r.bills);assert.equal(...r.disc);assert.equal(...r.voids);assert.equal(r.prev[0],r.prev[1],JSON.stringify(r));assert.equal(r.shown,r.sum.toLocaleString('th-TH')+' ฿');seen+=r.sum>0}
     assert(seen>=10);ok('ยอดทุกช่วง (วัน สัปดาห์ เดือน ไตรมาส ปี) ตรงกับผลรวมบิล ทั้งแยกหมวด ช่องทาง วิธีจ่าย และยอดเทียบ');
     // อันดับตามความถี่ = จำนวนบิลที่มีเมนูนั้น (สั่งซ้ำในบิลเดียวนับครั้งเดียว)
     await p.click('[data-a=stKind][data-v=month]');await p.waitForFunction(()=>!St.busy);await p.click('[data-a=stTab][data-v=menu]');await p.click('[data-a=stRank][data-v=c]');
